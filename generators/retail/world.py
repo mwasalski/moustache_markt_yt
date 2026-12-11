@@ -16,7 +16,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from itertools import accumulate
 
 from . import reference_data as ref
-from .calendar_us import ONLINE_HOURS, demand_multiplier, is_black_week, is_trading_day, local_to_utc, sample_local_time
+from .calendar_us import (
+    ONLINE_HOURS,
+    demand_multiplier,
+    is_black_week,
+    is_trading_day,
+    local_to_utc,
+    sample_local_time,
+)
 from .config import SimulationConfig
 from ..core.formats import UTC
 from ..core.rng import Weighted, make_rng, pick_weighted, poisson, uuid_from
@@ -32,9 +39,26 @@ CITY_PICKER = Weighted([(city, city.weight) for city in ref.CITIES])
 EMAIL_DOMAIN_PICKER = Weighted(ref.EMAIL_DOMAINS)
 REGISTRATION_CHANNELS = Weighted([("WEB", 0.6), ("APP", 0.25), ("STORE", 0.15)])
 PHONE_STYLES = Weighted([(1, 0.4), (0, 0.3), (2, 0.15), (4, 0.1), (3, 0.05)])
-CHANGE_KINDS = Weighted([("EMAIL", 0.25), ("PHONE", 0.15), ("ADDRESS", 0.15), ("CONSENT", 0.25), ("LOYALTY", 0.2)])
-PII_FIELDS = ("first_name", "last_name", "company_name", "tax_id", "email", "phone_digits", "birth_date",
-              "postal_code", "loyalty_card_no")
+CHANGE_KINDS = Weighted(
+    [
+        ("EMAIL", 0.25),
+        ("PHONE", 0.15),
+        ("ADDRESS", 0.15),
+        ("CONSENT", 0.25),
+        ("LOYALTY", 0.2),
+    ]
+)
+PII_FIELDS = (
+    "first_name",
+    "last_name",
+    "company_name",
+    "tax_id",
+    "email",
+    "phone_digits",
+    "birth_date",
+    "postal_code",
+    "loyalty_card_no",
+)
 
 
 def at_utc(day: date, hour: int = 6) -> datetime:
@@ -60,18 +84,44 @@ def retail_round(value: float) -> Decimal:
 
 
 def ean13(first12: str) -> str:
-    total = sum(int(digit) * (3 if position % 2 else 1) for position, digit in enumerate(first12))
+    total = sum(
+        int(digit) * (3 if position % 2 else 1)
+        for position, digit in enumerate(first12)
+    )
     return first12 + str((10 - total % 10) % 10)
 
 
-INVALID_EIN_PREFIXES = ("00", "07", "08", "09", "17", "18", "19", "28", "29", "49", "69", "70", "78", "79",
-                        "89", "96", "97")  # never assigned by the IRS
-VALID_EIN_PREFIXES = tuple(f"{p:02d}" for p in range(1, 100) if f"{p:02d}" not in INVALID_EIN_PREFIXES)
+INVALID_EIN_PREFIXES = (
+    "00",
+    "07",
+    "08",
+    "09",
+    "17",
+    "18",
+    "19",
+    "28",
+    "29",
+    "49",
+    "69",
+    "70",
+    "78",
+    "79",
+    "89",
+    "96",
+    "97",
+)  # never assigned by the IRS
+VALID_EIN_PREFIXES = tuple(
+    f"{p:02d}" for p in range(1, 100) if f"{p:02d}" not in INVALID_EIN_PREFIXES
+)
 
 
 def is_valid_ein(ein: str) -> bool:
-    return (len(ein) == 10 and ein[2] == "-" and ein.replace("-", "").isdigit()
-            and ein[:2] in VALID_EIN_PREFIXES)
+    return (
+        len(ein) == 10
+        and ein[2] == "-"
+        and ein.replace("-", "").isdigit()
+        and ein[:2] in VALID_EIN_PREFIXES
+    )
 
 
 def _ein(rng: random.Random) -> str:
@@ -101,10 +151,18 @@ class Category:
     new_name: str | None = None
 
     def name_on(self, day: date) -> str:
-        return self.new_name if self.renamed_on and day >= self.renamed_on else self.original_name
+        return (
+            self.new_name
+            if self.renamed_on and day >= self.renamed_on
+            else self.original_name
+        )
 
     def updated_at_on(self, day: date) -> datetime:
-        return at_utc(self.renamed_on) if self.renamed_on and day >= self.renamed_on else CATEGORIES_CREATED_AT
+        return (
+            at_utc(self.renamed_on)
+            if self.renamed_on and day >= self.renamed_on
+            else CATEGORIES_CREATED_AT
+        )
 
 
 def build_categories() -> list[Category]:
@@ -113,7 +171,9 @@ def build_categories() -> list[Category]:
 
     def add(code: str, name: str, level: int, parent: int | None) -> int:
         renamed_on, new_name = ref.CATEGORY_RENAMES.get(code, (None, None))
-        categories.append(Category(next(ids), parent, code, level, name, renamed_on, new_name))
+        categories.append(
+            Category(next(ids), parent, code, level, name, renamed_on, new_name)
+        )
         return categories[-1].category_id
 
     for root_code, root_name, children in ref.CATEGORY_TREE:
@@ -164,7 +224,9 @@ class Product:
         return "DISCONTINUED", at_utc(self.eol_date + timedelta(days=90))
 
     def is_sellable(self, day: date) -> bool:
-        return self.launch_date <= day and (self.eol_date is None or day < self.eol_date + timedelta(days=90))
+        return self.launch_date <= day and (
+            self.eol_date is None or day < self.eol_date + timedelta(days=90)
+        )
 
     def _age_factor(self, day: date) -> float:
         months = max(0.0, (day - self.launch_date).days / 30.44)
@@ -188,7 +250,11 @@ class Product:
 
     def cost_changed_at(self, day: date) -> datetime:
         month_start = day.replace(day=1)
-        return at_utc(month_start, 2) if month_start > self.launch_date else at_utc(self.launch_date)
+        return (
+            at_utc(month_start, 2)
+            if month_start > self.launch_date
+            else at_utc(self.launch_date)
+        )
 
 
 def _launch_date(rng: random.Random) -> date:
@@ -202,7 +268,9 @@ def _launch_date(rng: random.Random) -> date:
 def _unique_ean(rng: random.Random, brand: str, used: set[str]) -> str:
     prefix = ref.EAN_PREFIXES.get(brand, "086")
     while True:
-        ean = ean13(prefix + "".join(str(rng.randrange(10)) for _ in range(12 - len(prefix))))
+        ean = ean13(
+            prefix + "".join(str(rng.randrange(10)) for _ in range(12 - len(prefix)))
+        )
         if ean not in used:
             used.add(ean)
             return ean
@@ -210,15 +278,22 @@ def _unique_ean(rng: random.Random, brand: str, used: set[str]) -> str:
 
 def _erp_brand_name(config: SimulationConfig, index: int, brand: str) -> str:
     rng = make_rng(config.seed, "product-dirty", index)
-    roll, variant_pick = rng.random(), rng.random()  # always two draws: chaos rates never shift other data
+    roll, variant_pick = (
+        rng.random(),
+        rng.random(),
+    )  # always two draws: chaos rates never shift other data
     variants = ref.BRAND_VARIANTS.get(brand)
     if variants and roll < config.chaos.dirty_value_rate * 2:
         return variants[int(variant_pick * len(variants))]
     return brand
 
 
-def build_products(config: SimulationConfig, categories: list[Category]) -> list[Product]:
-    leaf_ids = {c.category_code: c.category_id for c in categories if c.category_level == 3}
+def build_products(
+    config: SimulationConfig, categories: list[Category]
+) -> list[Product]:
+    leaf_ids = {
+        c.category_code: c.category_id for c in categories if c.category_level == 3
+    }
     leaves = Weighted([(leaf, leaf.share) for leaf in ref.LEAVES.values()])
     ranks = list(range(1, config.products + 1))
     make_rng(config.seed, "product-ranks").shuffle(ranks)
@@ -228,30 +303,37 @@ def build_products(config: SimulationConfig, categories: list[Category]) -> list
         rng = make_rng(config.seed, "product", index)
         leaf = leaves(rng)
         brand, models = rng.choice(leaf.models)
-        name = f"{brand} {rng.choice(models)} {leaf.product_type} {rng.choice(leaf.specs)}"
+        name = (
+            f"{brand} {rng.choice(models)} {leaf.product_type} {rng.choice(leaf.specs)}"
+        )
         launch = _launch_date(rng)
         eol = launch + timedelta(days=rng.randint(540, 1460))
-        products.append(Product(
-            product_id=10_000 + index,
-            sku=f"SK-{(index * 7919 + 104_729) % 1_000_000:06d}",
-            ean=_unique_ean(rng, brand, used_eans),
-            name=name,
-            brand_name=_erp_brand_name(config, index, brand),
-            leaf_code=leaf.code,
-            category_id=leaf_ids[leaf.code],
-            base_price=leaf.median_price * rng.lognormvariate(0, 0.25),
-            cost_ratio=rng.uniform(0.72, 0.9),
-            weight_lb=Decimal(f"{rng.uniform(*leaf.weight_lb):.3f}"),
-            warranty_months=leaf.warranty_months,
-            energy_star=rng.random() < 0.6 if leaf.energy_label else None,
-            launch_date=launch,
-            eol_date=eol if eol <= config.world_end else None,
-            popularity=(1.0 / ranks[index] ** 1.05) * (250.0 / (leaf.median_price + 75.0)) ** 0.5,
-            in_store_assortment=rng.random() < leaf.store_share,
-            is_accessory=leaf.median_price < 75,
-            return_factor=leaf.return_factor,
-            promo_years=frozenset(year for year in range(2022, 2028) if rng.random() < 0.3),
-        ))
+        products.append(
+            Product(
+                product_id=10_000 + index,
+                sku=f"SK-{(index * 7919 + 104_729) % 1_000_000:06d}",
+                ean=_unique_ean(rng, brand, used_eans),
+                name=name,
+                brand_name=_erp_brand_name(config, index, brand),
+                leaf_code=leaf.code,
+                category_id=leaf_ids[leaf.code],
+                base_price=leaf.median_price * rng.lognormvariate(0, 0.25),
+                cost_ratio=rng.uniform(0.72, 0.9),
+                weight_lb=Decimal(f"{rng.uniform(*leaf.weight_lb):.3f}"),
+                warranty_months=leaf.warranty_months,
+                energy_star=rng.random() < 0.6 if leaf.energy_label else None,
+                launch_date=launch,
+                eol_date=eol if eol <= config.world_end else None,
+                popularity=(1.0 / ranks[index] ** 1.05)
+                * (250.0 / (leaf.median_price + 75.0)) ** 0.5,
+                in_store_assortment=rng.random() < leaf.store_share,
+                is_accessory=leaf.median_price < 75,
+                return_factor=leaf.return_factor,
+                promo_years=frozenset(
+                    year for year in range(2022, 2028) if rng.random() < 0.3
+                ),
+            )
+        )
     return products
 
 
@@ -282,11 +364,17 @@ class Location:
         return at_utc(self.opened_date - timedelta(days=60), 8)
 
     def is_open(self, day: date) -> bool:
-        return self.opened_date <= day and (self.closed_date is None or day < self.closed_date)
+        return self.opened_date <= day and (
+            self.closed_date is None or day < self.closed_date
+        )
 
 
 _REGISTERS = {"FLAGSHIP": 6, "STANDARD": 4, "OUTLET": 3}
-_FLOOR_AREA = {"FLAGSHIP": (25_000, 40_000), "STANDARD": (12_000, 20_000), "OUTLET": (8_000, 10_000)}
+_FLOOR_AREA = {
+    "FLAGSHIP": (25_000, 40_000),
+    "STANDARD": (12_000, 20_000),
+    "OUTLET": (8_000, 10_000),
+}
 _TRAFFIC = {"FLAGSHIP": 1.6, "STANDARD": 1.0, "OUTLET": 0.7}
 
 
@@ -299,21 +387,63 @@ def build_locations(config: SimulationConfig) -> list[Location]:
         cashiers = {f"C{rng.randrange(1000, 10_000)}" for _ in range(registers * 2 + 2)}
         if spec.code == ref.FRAUD_STORE:
             cashiers.add(ref.FRAUD_CASHIER)
-        locations.append(Location(
-            location_id, spec.code, spec.name, "STORE", spec.store_format, city.name, city.state,
-            zip_code(rng, city),
-            Decimal(f"{city.latitude + rng.uniform(-0.03, 0.03):.6f}"),
-            Decimal(f"{city.longitude + rng.uniform(-0.03, 0.03):.6f}"),
-            rng.randint(*_FLOOR_AREA[spec.store_format]), spec.opened, spec.closed, registers,
-            _TRAFFIC[spec.store_format] * (1.15 if city.weight > 0.75 else 1.0), tuple(sorted(cashiers)),
-        ))
-    for location_id, site in enumerate(ref.DISTRIBUTION_CENTERS, start=len(ref.STORES) + 1):
-        locations.append(Location(
-            location_id, site.code, site.name, "DC", None, site.city, site.state, site.postal_code,
-            Decimal(f"{site.latitude:.6f}"), Decimal(f"{site.longitude:.6f}"), None, site.opened, None,
-        ))
-    locations.append(Location(ref.ONLINE_LOCATION_ID, "ONLINE", "Online Store", "ONLINE",
-                              None, None, None, None, None, None, None, date(2014, 1, 1), None))
+        locations.append(
+            Location(
+                location_id,
+                spec.code,
+                spec.name,
+                "STORE",
+                spec.store_format,
+                city.name,
+                city.state,
+                zip_code(rng, city),
+                Decimal(f"{city.latitude + rng.uniform(-0.03, 0.03):.6f}"),
+                Decimal(f"{city.longitude + rng.uniform(-0.03, 0.03):.6f}"),
+                rng.randint(*_FLOOR_AREA[spec.store_format]),
+                spec.opened,
+                spec.closed,
+                registers,
+                _TRAFFIC[spec.store_format] * (1.15 if city.weight > 0.75 else 1.0),
+                tuple(sorted(cashiers)),
+            )
+        )
+    for location_id, site in enumerate(
+        ref.DISTRIBUTION_CENTERS, start=len(ref.STORES) + 1
+    ):
+        locations.append(
+            Location(
+                location_id,
+                site.code,
+                site.name,
+                "DC",
+                None,
+                site.city,
+                site.state,
+                site.postal_code,
+                Decimal(f"{site.latitude:.6f}"),
+                Decimal(f"{site.longitude:.6f}"),
+                None,
+                site.opened,
+                None,
+            )
+        )
+    locations.append(
+        Location(
+            ref.ONLINE_LOCATION_ID,
+            "ONLINE",
+            "Online Store",
+            "ONLINE",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            date(2014, 1, 1),
+            None,
+        )
+    )
     return locations
 
 
@@ -348,20 +478,32 @@ class Customer:
     marketing_consent: bool
     weight: float  # Pareto-distributed purchase propensity
     changes: tuple[CustomerChange, ...]
-    end_at: datetime | None  # erasure (GDPR) or account deletion: no activity afterwards
+    end_at: (
+        datetime | None
+    )  # erasure (GDPR) or account deletion: no activity afterwards
 
 
 def _ascii(name: str) -> str:
     """'José' -> 'jose', "O'Brien" -> 'obrien'."""
     decomposed = unicodedata.normalize("NFKD", name)
-    return "".join(char for char in decomposed if char.isascii() and char.isalnum()).lower()
+    return "".join(
+        char for char in decomposed if char.isascii() and char.isalnum()
+    ).lower()
 
 
 def make_email(rng: random.Random, first: str, last: str, dirty_rate: float) -> str:
     first_ascii, last_ascii = _ascii(first), _ascii(last)
-    pattern, number, domain = rng.randrange(4), rng.randint(1, 99), EMAIL_DOMAIN_PICKER(rng)
-    local = (f"{first_ascii}.{last_ascii}", f"{first_ascii}{last_ascii}{number}",
-             f"{first_ascii[0]}{last_ascii}", f"{last_ascii}.{first_ascii}{number}")[pattern]
+    pattern, number, domain = (
+        rng.randrange(4),
+        rng.randint(1, 99),
+        EMAIL_DOMAIN_PICKER(rng),
+    )
+    local = (
+        f"{first_ascii}.{last_ascii}",
+        f"{first_ascii}{last_ascii}{number}",
+        f"{first_ascii[0]}{last_ascii}",
+        f"{last_ascii}.{first_ascii}{number}",
+    )[pattern]
     email = f"{local}@{domain}"
     roll, style = rng.random(), rng.randrange(4)
     if roll < dirty_rate:
@@ -371,7 +513,11 @@ def make_email(rng: random.Random, first: str, last: str, dirty_rate: float) -> 
 
 def random_phone(rng: random.Random) -> str:
     """Ten digits: area code + exchange (never starts with 0 or 1) + line number."""
-    return rng.choice(ref.AREA_CODES) + str(rng.randint(2, 9)) + "".join(str(rng.randrange(10)) for _ in range(6))
+    return (
+        rng.choice(ref.AREA_CODES)
+        + str(rng.randint(2, 9))
+        + "".join(str(rng.randrange(10)) for _ in range(6))
+    )
 
 
 def _registration_moments(config: SimulationConfig) -> list[datetime]:
@@ -379,13 +525,23 @@ def _registration_moments(config: SimulationConfig) -> list[datetime]:
     go_live = at_utc(config.history_start, 0)
     span = (go_live - CUSTOMERS_SINCE).total_seconds()
     initial_count = round(config.initial_customers * config.scale)
-    moments = [CUSTOMERS_SINCE + timedelta(seconds=span * rng.random() ** 0.6) for _ in range(initial_count)]
+    moments = [
+        CUSTOMERS_SINCE + timedelta(seconds=span * rng.random() ** 0.6)
+        for _ in range(initial_count)
+    ]
     day = config.history_start
     while day <= config.world_end:
         day_rng = make_rng(config.seed, "customers-new", day)
-        expected = config.new_customers_per_day * config.scale * demand_multiplier(day, "online") ** 0.5
+        expected = (
+            config.new_customers_per_day
+            * config.scale
+            * demand_multiplier(day, "online") ** 0.5
+        )
         count = poisson(day_rng, expected)
-        moments.extend(local_to_utc(sample_local_time(day_rng, day, ONLINE_HOURS)) for _ in range(count))
+        moments.extend(
+            local_to_utc(sample_local_time(day_rng, day, ONLINE_HOURS))
+            for _ in range(count)
+        )
         day += timedelta(days=1)
     return sorted(moments)
 
@@ -410,7 +566,9 @@ def _timeline(rng: random.Random, registered_at: datetime, config: SimulationCon
     return tuple(changes), end_at
 
 
-def _make_customer(config: SimulationConfig, index: int, registered_at: datetime) -> Customer:
+def _make_customer(
+    config: SimulationConfig, index: int, registered_at: datetime
+) -> Customer:
     rng = make_rng(config.seed, "customer", index)
     is_b2b = rng.random() < 0.08
     male = rng.random() < 0.5
@@ -424,10 +582,14 @@ def _make_customer(config: SimulationConfig, index: int, registered_at: datetime
     if is_b2b:
         company = f"{last} {rng.choice(ref.COMPANY_WORDS)} {rng.choice(ref.COMPANY_FORMS)}".strip()
         tax_id = _ein(rng)
-        if rng.random() < config.chaos.dirty_value_rate:  # typo: a prefix the IRS never assigns
+        if (
+            rng.random() < config.chaos.dirty_value_rate
+        ):  # typo: a prefix the IRS never assigns
             tax_id = rng.choice(INVALID_EIN_PREFIXES) + tax_id[2:]
     else:
-        birth_date = registered_at.date() - timedelta(days=rng.randint(18 * 365, 75 * 365))
+        birth_date = registered_at.date() - timedelta(
+            days=rng.randint(18 * 365, 75 * 365)
+        )
     channel = REGISTRATION_CHANNELS(rng)
     if channel == "APP" and registered_at.date() < APP_LAUNCH:
         channel = "WEB"
@@ -437,35 +599,70 @@ def _make_customer(config: SimulationConfig, index: int, registered_at: datetime
     weight = min(50.0, rng.paretovariate(1.3)) * (3.0 if is_b2b else 1.0)
     changes, end_at = _timeline(rng, registered_at, config)
     return Customer(
-        index, uuid_from(make_rng(config.seed, "customer-id", index)), "B2B" if is_b2b else "B2C",
-        first, last, company, tax_id, email, phone, phone_style, birth_date, city.name, postal_code, channel,
-        registered_at, loyalty_card_number(index) if has_card else None, tier, consent, weight, changes, end_at,
+        index,
+        uuid_from(make_rng(config.seed, "customer-id", index)),
+        "B2B" if is_b2b else "B2C",
+        first,
+        last,
+        company,
+        tax_id,
+        email,
+        phone,
+        phone_style,
+        birth_date,
+        city.name,
+        postal_code,
+        channel,
+        registered_at,
+        loyalty_card_number(index) if has_card else None,
+        tier,
+        consent,
+        weight,
+        changes,
+        end_at,
     )
 
 
 def build_customers(config: SimulationConfig) -> list[Customer]:
-    return [_make_customer(config, index, moment) for index, moment in enumerate(_registration_moments(config))]
+    return [
+        _make_customer(config, index, moment)
+        for index, moment in enumerate(_registration_moments(config))
+    ]
 
 
 def initial_state(customer: Customer) -> dict:
     return {
-        "customer_id": customer.customer_id, "customer_type": customer.customer_type,
-        "first_name": customer.first_name, "last_name": customer.last_name,
-        "company_name": customer.company_name, "tax_id": customer.tax_id, "email": customer.email,
-        "phone_digits": customer.phone_digits, "phone_style": customer.phone_style,
-        "birth_date": customer.birth_date, "city": customer.city, "postal_code": customer.postal_code,
-        "registration_channel": customer.registration_channel, "registered_at": customer.registered_at,
-        "loyalty_card_no": customer.loyalty_card_no, "loyalty_tier": customer.loyalty_tier,
-        "marketing_consent": customer.marketing_consent, "is_anonymized": False,
+        "customer_id": customer.customer_id,
+        "customer_type": customer.customer_type,
+        "first_name": customer.first_name,
+        "last_name": customer.last_name,
+        "company_name": customer.company_name,
+        "tax_id": customer.tax_id,
+        "email": customer.email,
+        "phone_digits": customer.phone_digits,
+        "phone_style": customer.phone_style,
+        "birth_date": customer.birth_date,
+        "city": customer.city,
+        "postal_code": customer.postal_code,
+        "registration_channel": customer.registration_channel,
+        "registered_at": customer.registered_at,
+        "loyalty_card_no": customer.loyalty_card_no,
+        "loyalty_tier": customer.loyalty_tier,
+        "marketing_consent": customer.marketing_consent,
+        "is_anonymized": False,
     }
 
 
-def apply_change(state: dict, customer: Customer, change_index: int, config: SimulationConfig) -> dict:
+def apply_change(
+    state: dict, customer: Customer, change_index: int, config: SimulationConfig
+) -> dict:
     kind = customer.changes[change_index].kind
     rng = make_rng(config.seed, "customer-change", customer.index, change_index)
     new = dict(state)
     if kind == "EMAIL":
-        new["email"] = make_email(rng, new["first_name"], new["last_name"], config.chaos.dirty_value_rate)
+        new["email"] = make_email(
+            rng, new["first_name"], new["last_name"], config.chaos.dirty_value_rate
+        )
     elif kind == "PHONE":
         new["phone_digits"], new["phone_style"] = random_phone(rng), PHONE_STYLES(rng)
     elif kind == "ADDRESS":
@@ -475,16 +672,23 @@ def apply_change(state: dict, customer: Customer, change_index: int, config: Sim
         new["marketing_consent"] = not new["marketing_consent"]
     elif kind == "LOYALTY" and new["customer_type"] == "B2C":
         if new["loyalty_card_no"] is None:
-            new["loyalty_card_no"], new["loyalty_tier"] = loyalty_card_number(customer.index), "SILVER"
+            new["loyalty_card_no"], new["loyalty_tier"] = (
+                loyalty_card_number(customer.index),
+                "SILVER",
+            )
         else:
-            new["loyalty_tier"] = "GOLD" if new["loyalty_tier"] == "SILVER" else "SILVER"
+            new["loyalty_tier"] = (
+                "GOLD" if new["loyalty_tier"] == "SILVER" else "SILVER"
+            )
     elif kind == "ERASE":
         new.update(dict.fromkeys(PII_FIELDS))
         new.update(loyalty_tier="NONE", marketing_consent=False, is_anonymized=True)
     return new  # DELETE carries the last state unchanged
 
 
-def state_after(customer: Customer, change_index: int, config: SimulationConfig) -> dict:
+def state_after(
+    customer: Customer, change_index: int, config: SimulationConfig
+) -> dict:
     """State after applying changes 0..change_index (-1 = as registered)."""
     state = initial_state(customer)
     for index in range(change_index + 1):
@@ -492,7 +696,9 @@ def state_after(customer: Customer, change_index: int, config: SimulationConfig)
     return state
 
 
-def state_before(customer: Customer, moment: datetime, config: SimulationConfig) -> dict:
+def state_before(
+    customer: Customer, moment: datetime, config: SimulationConfig
+) -> dict:
     state = initial_state(customer)
     for index, change in enumerate(customer.changes):
         if change.at >= moment:

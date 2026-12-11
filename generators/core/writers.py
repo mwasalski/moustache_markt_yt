@@ -43,7 +43,12 @@ class OutputFile:
 
     @property
     def relative_path(self) -> Path:
-        return Path(self.system, self.table, f"load_date={self.load_date:%Y-%m-%d}", self.filename)
+        return Path(
+            self.system,
+            self.table,
+            f"load_date={self.load_date:%Y-%m-%d}",
+            self.filename,
+        )
 
 
 def _json_default(value: object) -> object:
@@ -55,34 +60,49 @@ def _json_default(value: object) -> object:
 
 
 def _dumps(record: object) -> str:
-    return json.dumps(record, ensure_ascii=False, separators=(",", ":"), default=_json_default)
+    return json.dumps(
+        record, ensure_ascii=False, separators=(",", ":"), default=_json_default
+    )
 
 
 def render_text(file: OutputFile) -> bytes:
     if file.fmt == "jsonl":
         return "".join(_dumps(row) + "\n" for row in file.rows).encode("utf-8")
     if file.fmt == "json_array":
-        return ("[\n" + ",\n".join(_dumps(row) for row in file.rows) + "\n]\n").encode("utf-8")
+        return ("[\n" + ",\n".join(_dumps(row) for row in file.rows) + "\n]\n").encode(
+            "utf-8"
+        )
     if file.fmt == "csv":
         spec = file.csv_format
         buffer = io.StringIO(newline="")
-        writer = csv.writer(buffer, delimiter=spec.delimiter, lineterminator=spec.line_terminator)
+        writer = csv.writer(
+            buffer, delimiter=spec.delimiter, lineterminator=spec.line_terminator
+        )
         writer.writerow(spec.columns)
         writer.writerows(file.rows)
         return buffer.getvalue().encode(spec.encoding)
     if file.fmt == "lines":
         spec = file.lines_format or LinesFormat()
-        return "".join(line + spec.line_terminator for line in file.rows).encode(spec.encoding)
+        return "".join(line + spec.line_terminator for line in file.rows).encode(
+            spec.encoding
+        )
     raise ValueError(f"Not a text format: {file.fmt}")
 
 
 def _arrow_type(pa, kind: str):
     if kind.startswith("decimal("):
-        precision, scale = (int(part) for part in kind[len("decimal("):-1].split(","))
+        precision, scale = (int(part) for part in kind[len("decimal(") : -1].split(","))
         return pa.decimal128(precision, scale)
     return {
-        "int8": pa.int8(), "int16": pa.int16(), "int32": pa.int32(), "int64": pa.int64(),
-        "float64": pa.float64(), "string": pa.string(), "bool": pa.bool_(), "date": pa.date32(), "timestamp": pa.timestamp("us", tz="UTC"),
+        "int8": pa.int8(),
+        "int16": pa.int16(),
+        "int32": pa.int32(),
+        "int64": pa.int64(),
+        "float64": pa.float64(),
+        "string": pa.string(),
+        "bool": pa.bool_(),
+        "date": pa.date32(),
+        "timestamp": pa.timestamp("us", tz="UTC"),
     }[kind]
 
 
@@ -91,7 +111,9 @@ def render_parquet(file: OutputFile) -> bytes:
         import pyarrow as pa
         import pyarrow.parquet as pq
     except ImportError as error:  # preinstalled on Databricks
-        raise ImportError("Parquet output needs pyarrow: pip install pyarrow") from error
+        raise ImportError(
+            "Parquet output needs pyarrow: pip install pyarrow"
+        ) from error
     schema = pa.schema([(name, _arrow_type(pa, kind)) for name, kind in file.schema])
     sink = pa.BufferOutputStream()
     pq.write_table(pa.Table.from_pylist(file.rows, schema=schema), sink)
@@ -103,7 +125,9 @@ def write_file(file: OutputFile, root: Path) -> int:
     data = render_parquet(file) if file.fmt == "parquet" else render_text(file)
     if file.gzip:
         # mtime=0: the gzip header carries no timestamp, so a re-run produces identical bytes.
-        data = gzip.compress(data, compresslevel=6, mtime=0)  # 6: the zlib default, ~2x faster than 9
+        data = gzip.compress(
+            data, compresslevel=6, mtime=0
+        )  # 6: the zlib default, ~2x faster than 9
     path = Path(root) / file.relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)

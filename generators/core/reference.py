@@ -8,30 +8,115 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 MALE_FIRST_NAMES = (
-    "James", "Michael", "Robert", "John", "David", "William", "Richard", "Joseph", "Thomas", "Christopher",
-    "Daniel", "Matthew", "Anthony", "Mark", "Steven", "Andrew", "Kevin", "Brian", "José", "Andrés",
+    "James",
+    "Michael",
+    "Robert",
+    "John",
+    "David",
+    "William",
+    "Richard",
+    "Joseph",
+    "Thomas",
+    "Christopher",
+    "Daniel",
+    "Matthew",
+    "Anthony",
+    "Mark",
+    "Steven",
+    "Andrew",
+    "Kevin",
+    "Brian",
+    "José",
+    "Andrés",
 )
 FEMALE_FIRST_NAMES = (
-    "Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica", "Sarah", "Karen",
-    "Emily", "Ashley", "Michelle", "Amanda", "Megan", "Rachel", "María", "Sofía", "Zoë", "Renée",
+    "Mary",
+    "Patricia",
+    "Jennifer",
+    "Linda",
+    "Elizabeth",
+    "Barbara",
+    "Susan",
+    "Jessica",
+    "Sarah",
+    "Karen",
+    "Emily",
+    "Ashley",
+    "Michelle",
+    "Amanda",
+    "Megan",
+    "Rachel",
+    "María",
+    "Sofía",
+    "Zoë",
+    "Renée",
 )
 SURNAMES = (
-    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez",
-    "Hernández", "López", "González", "Wilson", "Anderson", "Thomas", "Taylor", "Moore", "Jackson", "Martin",
-    "Lee", "Pérez", "Thompson", "White", "Sullivan", "O'Brien", "Murphy", "Nguyen", "Peña", "Muñoz",
+    "Smith",
+    "Johnson",
+    "Williams",
+    "Brown",
+    "Jones",
+    "Garcia",
+    "Miller",
+    "Davis",
+    "Rodriguez",
+    "Martinez",
+    "Hernández",
+    "López",
+    "González",
+    "Wilson",
+    "Anderson",
+    "Thomas",
+    "Taylor",
+    "Moore",
+    "Jackson",
+    "Martin",
+    "Lee",
+    "Pérez",
+    "Thompson",
+    "White",
+    "Sullivan",
+    "O'Brien",
+    "Murphy",
+    "Nguyen",
+    "Peña",
+    "Muñoz",
 )
 EMAIL_DOMAINS = (
-    ("gmail.com", 0.40), ("yahoo.com", 0.14), ("icloud.com", 0.10), ("outlook.com", 0.10),
-    ("hotmail.com", 0.08), ("comcast.net", 0.08), ("aol.com", 0.04), ("verizon.net", 0.03), ("me.com", 0.03),
+    ("gmail.com", 0.40),
+    ("yahoo.com", 0.14),
+    ("icloud.com", 0.10),
+    ("outlook.com", 0.10),
+    ("hotmail.com", 0.08),
+    ("comcast.net", 0.08),
+    ("aol.com", 0.04),
+    ("verizon.net", 0.03),
+    ("me.com", 0.03),
 )
-AREA_CODES = ("617", "508", "781", "978", "413", "401", "860", "203", "475", "603", "207", "802")
+AREA_CODES = (
+    "617",
+    "508",
+    "781",
+    "978",
+    "413",
+    "401",
+    "860",
+    "203",
+    "475",
+    "603",
+    "207",
+    "802",
+)
 
 
 @dataclass(frozen=True)
 class City:
     name: str
     state: str
-    zip_prefix: str  # first three digits of the ZIP code - New England ZIPs start with 0
+    zip_prefix: (
+        str  # first three digits of the ZIP code - New England ZIPs start with 0
+    )
     latitude: float
     longitude: float
     weight: float  # relative share of customers

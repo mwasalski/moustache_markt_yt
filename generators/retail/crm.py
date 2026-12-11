@@ -44,13 +44,34 @@ def crm_files(world: World, day: date, version: str) -> list[OutputFile]:
         for customer_index, change_index in world.crm_events_by_day.get(origin, ()):
             delay = lateness(config, "crm", f"{customer_index}#{change_index}")
             if origin + timedelta(days=delay) == day:
-                events.append(_event(world, customer_index, change_index, is_late=delay > 0))
+                events.append(
+                    _event(world, customer_index, change_index, is_late=delay > 0)
+                )
     # on-time events in commit order, late ones appended at the end (out of order, as in real CDC)
-    events.sort(key=lambda e: (e.is_late, e.commit_ts, e.customer_index, e.change_index))
+    events.sort(
+        key=lambda e: (e.is_late, e.commit_ts, e.customer_index, e.change_index)
+    )
     records = [_serialize(world, event, version) for event in events]
-    _corrupt_birth_dates(records, config.chaos.type_corruption_rate, make_rng(config.seed, "chaos-corrupt", "crm", day))
-    records = with_duplicates(records, config.chaos.duplicate_rate, make_rng(config.seed, "chaos-dup", "crm", day))
-    return [OutputFile("crm", "customer_cdc", day, f"customer_cdc_{day:%Y%m%d}.jsonl", "jsonl", records)]
+    _corrupt_birth_dates(
+        records,
+        config.chaos.type_corruption_rate,
+        make_rng(config.seed, "chaos-corrupt", "crm", day),
+    )
+    records = with_duplicates(
+        records,
+        config.chaos.duplicate_rate,
+        make_rng(config.seed, "chaos-dup", "crm", day),
+    )
+    return [
+        OutputFile(
+            "crm",
+            "customer_cdc",
+            day,
+            f"customer_cdc_{day:%Y%m%d}.jsonl",
+            "jsonl",
+            records,
+        )
+    ]
 
 
 def _initial_snapshot(world: World) -> list[CrmEvent]:
@@ -59,18 +80,32 @@ def _initial_snapshot(world: World) -> list[CrmEvent]:
     for customer in world.customers:  # sorted by registration time
         if customer.registered_at >= go_live:
             break
-        deleted_before = (customer.end_at is not None and customer.end_at < go_live
-                          and customer.changes[-1].kind == "DELETE")
+        deleted_before = (
+            customer.end_at is not None
+            and customer.end_at < go_live
+            and customer.changes[-1].kind == "DELETE"
+        )
         if not deleted_before:
             state = state_before(customer, go_live, world.config)
-            events.append(CrmEvent(False, go_live, customer.index, -2, "SNAPSHOT", state))
+            events.append(
+                CrmEvent(False, go_live, customer.index, -2, "SNAPSHOT", state)
+            )
     return events
 
 
-def _event(world: World, customer_index: int, change_index: int, is_late: bool) -> CrmEvent:
+def _event(
+    world: World, customer_index: int, change_index: int, is_late: bool
+) -> CrmEvent:
     customer = world.customers[customer_index]
     if change_index == -1:
-        return CrmEvent(is_late, customer.registered_at, customer_index, -1, "I", initial_state(customer))
+        return CrmEvent(
+            is_late,
+            customer.registered_at,
+            customer_index,
+            -1,
+            "I",
+            initial_state(customer),
+        )
     change = customer.changes[change_index]
     if change.kind == "DELETE":  # the delete event carries the last known row image
         state = state_after(customer, change_index - 1, world.config)
@@ -110,7 +145,9 @@ def _serialize(world: World, event: CrmEvent, version: str) -> dict:
         "is_anonymized": state["is_anonymized"],
     }
     if version == "v2":
-        record["preferred_store_code"] = _preferred_store(world, event.customer_index, state["city"])
+        record["preferred_store_code"] = _preferred_store(
+            world, event.customer_index, state["city"]
+        )
     return record
 
 
@@ -128,4 +165,6 @@ def _corrupt_birth_dates(records: list[dict], rate: float, rng) -> None:
     for record in records:
         if record["birth_date"] and rng.random() < rate:
             year, month, day = record["birth_date"].split("-")
-            record["birth_date"] = rng.choice((f"{month}/{day}/{year}", f"{int(month)}/{int(day)}/{year[2:]}"))
+            record["birth_date"] = rng.choice(
+                (f"{month}/{day}/{year}", f"{int(month)}/{int(day)}/{year[2:]}")
+            )

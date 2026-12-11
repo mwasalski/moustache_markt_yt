@@ -18,8 +18,15 @@ from ..core.writers import LinesFormat, OutputFile
 from .events import records_starting_on
 from .world import World
 
-COUNTERS = ("DL.Volume.MB", "UL.Volume.MB", "Voice.Erlang", "Voice.Attempts", "Voice.Drops", "SMS.Count",
-            "Cell.Availability.Pct")
+COUNTERS = (
+    "DL.Volume.MB",
+    "UL.Volume.MB",
+    "Voice.Erlang",
+    "Voice.Attempts",
+    "Voice.Drops",
+    "SMS.Count",
+    "Cell.Availability.Pct",
+)
 NAMESPACE = "http://www.3gpp.org/ftp/specs/archive/32_series/32.435#measCollec"
 
 
@@ -47,26 +54,65 @@ def network_files(world: World, day: date, version: str) -> list[OutputFile]:
     for period in range(periods):
         if rng.random() < config.chaos.dirty_value_rate / 3:
             continue  # the OSS did not produce this period's file
-        begin = datetime.combine(day, time(0), tzinfo=UTC) + timedelta(minutes=period * minutes)
+        begin = datetime.combine(day, time(0), tzinfo=UTC) + timedelta(
+            minutes=period * minutes
+        )
         end = begin + timedelta(minutes=minutes)
-        lines = ['<?xml version="1.0" encoding="UTF-8"?>', f'<measCollecFile xmlns="{NAMESPACE}">',
-                 '  <fileHeader fileFormatVersion="32.435 V10.0" vendorName="Moustache Networks" dnPrefix="DC=moustache-mobile.example">',
-                 '    <fileSender elementType="OSS"/>', f'    <measCollec beginTime="{iso_utc(begin)}"/>', "  </fileHeader>",
-                 "  <measData>", '    <managedElement localDn="RAN-NEW-ENGLAND"/>', '    <measInfo measInfoId="CellPerformance">',
-                 f'      <granPeriod duration="PT{minutes * 60}S" endTime="{iso_utc(end)}"/>',
-                 f'      <repPeriod duration="PT{minutes * 60}S"/>']
-        lines += [f'      <measType p="{n}">{name}</measType>' for n, name in enumerate(COUNTERS, start=1)]
+        lines = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            f'<measCollecFile xmlns="{NAMESPACE}">',
+            '  <fileHeader fileFormatVersion="32.435 V10.0" vendorName="Moustache Networks" dnPrefix="DC=moustache-mobile.example">',
+            '    <fileSender elementType="OSS"/>',
+            f'    <measCollec beginTime="{iso_utc(begin)}"/>',
+            "  </fileHeader>",
+            "  <measData>",
+            '    <managedElement localDn="RAN-NEW-ENGLAND"/>',
+            '    <measInfo measInfoId="CellPerformance">',
+            f'      <granPeriod duration="PT{minutes * 60}S" endTime="{iso_utc(end)}"/>',
+            f'      <repPeriod duration="PT{minutes * 60}S"/>',
+        ]
+        lines += [
+            f'      <measType p="{n}">{name}</measType>'
+            for n, name in enumerate(COUNTERS, start=1)
+        ]
         for cell in world.cells:
             values = counters.get((cell.index, period), [0.0] * 6)
             down = world.cell_down(cell.index, day)
             available = 0.0 if down and down[0] <= begin.hour <= down[1] else 100.0
-            row = [f"{values[0]:.3f}", f"{values[1]:.3f}", f"{values[2]:.3f}", f"{int(values[3])}", f"{int(values[4])}",
-                   f"{int(values[5])}", f"{available:.1f}"]
+            row = [
+                f"{values[0]:.3f}",
+                f"{values[1]:.3f}",
+                f"{values[2]:.3f}",
+                f"{int(values[3])}",
+                f"{int(values[4])}",
+                f"{int(values[5])}",
+                f"{available:.1f}",
+            ]
             lines.append(f'      <measValue measObjLdn="{cell.cell_id}">')
-            lines += [f'        <r p="{n}">{value}</r>' for n, value in enumerate(row, start=1)]
-            lines += [f"        <suspect>{'true' if available < 100 else 'false'}</suspect>", "      </measValue>"]
-        lines += ["    </measInfo>", "  </measData>", f'  <fileFooter><measCollec endTime="{iso_utc(end)}"/></fileFooter>',
-                  "</measCollecFile>"]
+            lines += [
+                f'        <r p="{n}">{value}</r>'
+                for n, value in enumerate(row, start=1)
+            ]
+            lines += [
+                f"        <suspect>{'true' if available < 100 else 'false'}</suspect>",
+                "      </measValue>",
+            ]
+        lines += [
+            "    </measInfo>",
+            "  </measData>",
+            f'  <fileFooter><measCollec endTime="{iso_utc(end)}"/></fileFooter>',
+            "</measCollecFile>",
+        ]
         name = f"A{begin:%Y%m%d.%H%M}+0000-{end:%H%M}+0000_RAN-NEW-ENGLAND.xml"
-        files.append(OutputFile("network", "cell_pm", day, name, "lines", lines, lines_format=LinesFormat()))
+        files.append(
+            OutputFile(
+                "network",
+                "cell_pm",
+                day,
+                name,
+                "lines",
+                lines,
+                lines_format=LinesFormat(),
+            )
+        )
     return files

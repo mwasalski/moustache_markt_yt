@@ -35,7 +35,9 @@ def _feeder_series(world: World, day: date) -> dict[int, list[tuple]]:
             if reads.received is not None:
                 for k, value in enumerate(reads.received):
                     totals[k] -= value * 4
-        series[feeder] = [(start, total) for (start, _), total in zip(intervals, totals)]
+        series[feeder] = [
+            (start, total) for (start, _), total in zip(intervals, totals)
+        ]
     return series
 
 
@@ -56,13 +58,21 @@ def scada_files(world: World, day: date, version: str) -> list[OutputFile]:
         if local_day < config.history_start:
             continue
         for feeder, points in _feeder_series(world, local_day).items():
-            by_feeder.setdefault(feeder, []).extend(p for p in points if p[0].date() == day)
+            by_feeder.setdefault(feeder, []).extend(
+                p for p in points if p[0].date() == day
+            )
     rows = []
     rng = make_rng(config.seed, "scada", day)
     for feeder in sorted(by_feeder):
         mw_tag, mvar_tag, kv_tag = _tags(feeder, version)
-        stuck_from = rng.randrange(288) if rng.random() < config.chaos.dirty_value_rate else None
-        lost_from = rng.randrange(288) if rng.random() < config.chaos.dirty_value_rate / 2 else None
+        stuck_from = (
+            rng.randrange(288) if rng.random() < config.chaos.dirty_value_rate else None
+        )
+        lost_from = (
+            rng.randrange(288)
+            if rng.random() < config.chaos.dirty_value_rate / 2
+            else None
+        )
         last = None
         step = 0
         for start, kw in sorted(by_feeder[feeder]):
@@ -71,10 +81,16 @@ def scada_files(world: World, day: date, version: str) -> list[OutputFile]:
                 stamp = f"{ts:%Y-%m-%d %H:%M:%S}" if version == "v1" else iso_utc(ts)
                 mw = max(0.0, kw * 1.04 / 1000 * (1 + rng.uniform(-0.02, 0.02)))
                 kv = 0.0 if mw == 0 else 13.2 + rng.uniform(-0.15, 0.15)
-                values = (round(mw, 3), round(mw * 0.33 * (1 + rng.uniform(-0.05, 0.05)), 3), round(kv, 2))
+                values = (
+                    round(mw, 3),
+                    round(mw * 0.33 * (1 + rng.uniform(-0.05, 0.05)), 3),
+                    round(kv, 2),
+                )
                 quality = 192
                 if stuck_from is not None and stuck_from <= step < stuck_from + 24:
-                    values = last or values  # flatline: two hours of the same values, still "good"
+                    values = (
+                        last or values
+                    )  # flatline: two hours of the same values, still "good"
                 elif lost_from is not None and lost_from <= step < lost_from + 12:
                     values, quality = (0.0, 0.0, 0.0), 0
                 last = values
@@ -84,6 +100,19 @@ def scada_files(world: World, day: date, version: str) -> list[OutputFile]:
                 for tag, value in zip((mw_tag, mvar_tag, kv_tag), value_cells):
                     rows.append([tag, stamp, value, quality])
                 step += 1
-    rows = with_duplicates(rows, config.chaos.duplicate_rate, make_rng(config.seed, "chaos-dup", "scada", day))
-    return [OutputFile("scada", "feeder_telemetry", day, f"historian_{day:%Y%m%d}.csv", "csv", rows,
-                       csv_format=CsvFormat(columns=COLUMNS))]
+    rows = with_duplicates(
+        rows,
+        config.chaos.duplicate_rate,
+        make_rng(config.seed, "chaos-dup", "scada", day),
+    )
+    return [
+        OutputFile(
+            "scada",
+            "feeder_telemetry",
+            day,
+            f"historian_{day:%Y%m%d}.csv",
+            "csv",
+            rows,
+            csv_format=CsvFormat(columns=COLUMNS),
+        )
+    ]

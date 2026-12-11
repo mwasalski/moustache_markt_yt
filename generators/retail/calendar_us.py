@@ -59,7 +59,11 @@ def eastern_utc_offset(moment_utc: datetime) -> timedelta:
     year = moment_utc.year
     summer_start = datetime.combine(nth_sunday(year, 3, 2), time(7), tzinfo=UTC)
     summer_end = datetime.combine(nth_sunday(year, 11, 1), time(6), tzinfo=UTC)
-    return timedelta(hours=-4) if summer_start <= moment_utc < summer_end else timedelta(hours=-5)
+    return (
+        timedelta(hours=-4)
+        if summer_start <= moment_utc < summer_end
+        else timedelta(hours=-5)
+    )
 
 
 def local_to_utc(local: datetime) -> datetime:
@@ -99,7 +103,11 @@ def _seasonal_factor(day: date, online: bool) -> float:
         return 1.15
     if day.month == 1 and day.day <= 20:
         return 0.85
-    if (day.month == 7 and day.day >= 20) or (day.month == 8) or (day.month == 9 and day.day <= 5):
+    if (
+        (day.month == 7 and day.day >= 20)
+        or (day.month == 8)
+        or (day.month == 9 and day.day <= 5)
+    ):
         return 1.25  # back to school
     if day.month == 6:
         return 0.9
@@ -114,15 +122,56 @@ def demand_multiplier(day: date, channel: str) -> float:
     return weekday * _seasonal_factor(day, online) * payday * trend
 
 
-_ONLINE_HOUR_WEIGHTS = (0.15, 0.08, 0.05, 0.03, 0.03, 0.06, 0.2, 0.45, 0.7, 0.85, 0.95, 1.0,
-                        1.05, 1.0, 0.95, 0.95, 1.0, 1.1, 1.25, 1.45, 1.6, 1.5, 1.1, 0.5)
-_STORE_HOUR_WEIGHTS = (0.5, 0.7, 0.85, 0.9, 0.9, 1.0, 1.2, 1.35, 1.3, 1.0, 0.6)  # 10:00-20:59
+_ONLINE_HOUR_WEIGHTS = (
+    0.15,
+    0.08,
+    0.05,
+    0.03,
+    0.03,
+    0.06,
+    0.2,
+    0.45,
+    0.7,
+    0.85,
+    0.95,
+    1.0,
+    1.05,
+    1.0,
+    0.95,
+    0.95,
+    1.0,
+    1.1,
+    1.25,
+    1.45,
+    1.6,
+    1.5,
+    1.1,
+    0.5,
+)
+_STORE_HOUR_WEIGHTS = (
+    0.5,
+    0.7,
+    0.85,
+    0.9,
+    0.9,
+    1.0,
+    1.2,
+    1.35,
+    1.3,
+    1.0,
+    0.6,
+)  # 10:00-20:59
 
 ONLINE_HOURS = Weighted(list(enumerate(_ONLINE_HOUR_WEIGHTS)))
 STORE_HOURS_WEEKDAY = Weighted(list(zip(range(10, 21), _STORE_HOUR_WEIGHTS)))
-STORE_HOURS_SUNDAY = Weighted(list(zip(range(11, 19), _STORE_HOUR_WEIGHTS[:8])))  # Sundays 11-19
+STORE_HOURS_SUNDAY = Weighted(
+    list(zip(range(11, 19), _STORE_HOUR_WEIGHTS[:8]))
+)  # Sundays 11-19
 
 
 def sample_local_time(rng: random.Random, day: date, hours: Weighted[int]) -> datetime:
     hour = hours(rng)
-    return datetime.combine(day, time(hour, rng.randrange(60), rng.randrange(60), rng.randrange(1000) * 1000))
+    return datetime.combine(
+        day,
+        time(hour, rng.randrange(60), rng.randrange(60), rng.randrange(1000) * 1000),
+    )

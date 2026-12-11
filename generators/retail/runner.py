@@ -16,7 +16,9 @@ from .world import World
 from ..core.writers import OutputFile, write_file
 
 
-def generate_day(world: World, day: date, version: str, systems: Iterable[str], cache: OrderCache) -> list[OutputFile]:
+def generate_day(
+    world: World, day: date, version: str, systems: Iterable[str], cache: OrderCache
+) -> list[OutputFile]:
     systems = set(systems)
     files: list[OutputFile] = []
     if "erp" in systems:
@@ -50,5 +52,7 @@ def run(
             stats[f"rows {file.system}.{file.table}"] += len(file.rows)
         cache.evict_before(day - timedelta(days=LOOKBACK_DAYS + 1))
         if log and (position % 30 == 0 or position == len(days)):
-            log(f"{day}  {position}/{len(days)} days  {stats['files']} files  {stats['bytes'] / 1e6:,.0f} MB")
+            log(
+                f"{day}  {position}/{len(days)} days  {stats['files']} files  {stats['bytes'] / 1e6:,.0f} MB"
+            )
     return stats

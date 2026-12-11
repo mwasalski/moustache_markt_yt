@@ -26,7 +26,9 @@ class ChaosSettings(Protocol):
 
 def corrupt_amount(value: Decimal, rng: random.Random) -> str:
     """A number that arrives as text: '$ 123.45', '$1,299.99', 'N/A', ''..."""
-    return rng.choice(_CORRUPTED_AMOUNTS).format(dot=f"{value:.2f}", us=us_amount(value))
+    return rng.choice(_CORRUPTED_AMOUNTS).format(
+        dot=f"{value:.2f}", us=us_amount(value)
+    )
 
 
 def lateness(config: ChaosSettings, system: str, key: str) -> int:
@@ -51,7 +53,9 @@ def with_duplicates(records: list, rate: float, rng: random.Random) -> list:
     return result
 
 
-def corrupt_numbers(record: dict, paths: tuple[tuple[str, ...], ...], rate: float, rng: random.Random) -> None:
+def corrupt_numbers(
+    record: dict, paths: tuple[tuple[str, ...], ...], rate: float, rng: random.Random
+) -> None:
     """Replaces Decimal values at the given paths ('*' = every list element) with corrupted text."""
     for path in paths:
         for container, key in _locate(record, path):

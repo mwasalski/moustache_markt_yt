@@ -19,20 +19,26 @@ from __future__ import annotations
 
 # argparse - the standard command-line argument parser (--dry-run, --envs, --config).
 import argparse
+
 # logging - standard logging; on Databricks the logs go to the job/notebook output.
 import logging
+
 # re - regular expressions, used to validate Unity Catalog object names.
 import re
+
 # Abstract collection types used only in annotations:
 #   Callable - "something that can be called" (here: a function executing SQL, e.g. spark.sql),
 #   Iterable - "something that can be iterated over" (list, generator, tuple...),
 #   Sequence - an iterable with indexing and a length (list, tuple).
 from collections.abc import Callable, Iterable, Sequence
+
 # dataclass - a decorator generating __init__, __repr__, __eq__ from the class fields.
 # fields - returns the list of dataclass fields; we use it to know which keys to expect in the YAML.
 from dataclasses import dataclass, fields
+
 # Path - an object-oriented file path; works the same on Windows, Linux and in the Databricks Workspace.
 from pathlib import Path
+
 # Any - "any type"; this is how we describe raw YAML data before validating it.
 from typing import Any
 
@@ -120,7 +126,9 @@ def _name_list(raw: dict[str, Any], key: str, source: str) -> tuple[str, ...]:
     # Every element must be a string. Catches, among others, the YAML trap: unquoted `no` is False, not "no".
     not_strings = [item for item in value if not isinstance(item, str)]
     if not_strings:
-        raise ValueError(f"{source}: '{key}' must contain only strings, got {not_strings!r}")
+        raise ValueError(
+            f"{source}: '{key}' must contain only strings, got {not_strings!r}"
+        )
     # Duplicates are almost certainly a mistake ("erp" twice = the same CREATE twice).
     # set() removes repetitions, so a different length means some name is repeated.
     if len(set(value)) != len(value):
@@ -134,7 +142,9 @@ def _name_list(raw: dict[str, Any], key: str, source: str) -> tuple[str, ...]:
 def _config_from_dict(raw: Any, source: str) -> PlatformConfig:
     # The file must be a "key: value" mapping. An empty file gives None, a bare list gives list.
     if not isinstance(raw, dict):
-        raise ValueError(f"{source}: expected a mapping of keys to values, got {type(raw).__name__}")
+        raise ValueError(
+            f"{source}: expected a mapping of keys to values, got {type(raw).__name__}"
+        )
     # Expected keys = the dataclass field names. Adding a field to PlatformConfig automatically
     # makes it required in the YAML - no need to remember to update a separate list.
     expected = {field.name for field in fields(PlatformConfig)}
@@ -267,7 +277,9 @@ def _environment_statements(config: PlatformConfig, env: str) -> list[str]:
 
 # The module's public API: turns the config into a complete, ordered list of SQL statements.
 # envs=None means "all environments from the config".
-def build_statements(config: PlatformConfig, envs: Sequence[str] | None = None) -> list[str]:
+def build_statements(
+    config: PlatformConfig, envs: Sequence[str] | None = None
+) -> list[str]:
     """Pure function: config -> ordered, idempotent DDL. Parent always before child."""
     # Pure function = no side effects, same input -> same output; easy to test.
     # Empty list or None -> take all environments; otherwise a copy as a tuple.
@@ -291,7 +303,9 @@ def build_statements(config: PlatformConfig, envs: Sequence[str] | None = None) 
 
 # Executes the statements. `execute` is injected (dependency injection), so this function
 # knows nothing about Spark - in tests you can pass e.g. list.append.
-def apply_statements(statements: Iterable[str], execute: Callable[[str], object]) -> int:
+def apply_statements(
+    statements: Iterable[str], execute: Callable[[str], object]
+) -> int:
     """Executes the statements in order. `execute` is spark.sql on Databricks, and a stub in tests."""
     # Counter of executed statements - returned at the end for the summary log.
     executed = 0
@@ -314,15 +328,25 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Idempotent Unity Catalog bootstrap")
     # nargs="+" -> one or more values: --envs dev  or  --envs dev prod.
     # No flag -> args.envs == None -> all environments.
-    parser.add_argument("--envs", nargs="+", help="Subset of environments, e.g. --envs dev")
+    parser.add_argument(
+        "--envs", nargs="+", help="Subset of environments, e.g. --envs dev"
+    )
     # store_true -> a flag without a value; present = True, absent = False.
     # argparse turns the hyphen into an underscore: --dry-run -> args.dry_run.
-    parser.add_argument("--dry-run", action="store_true", help="Print the SQL plan only")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the SQL plan only"
+    )
     # Which domain to set up: the name of a file in config/domains/ (retail by default).
-    parser.add_argument("--domain", default=DEFAULT_DOMAIN, help=f"Domain, one of: {', '.join(available_domains())}")
+    parser.add_argument(
+        "--domain",
+        default=DEFAULT_DOMAIN,
+        help=f"Domain, one of: {', '.join(available_domains())}",
+    )
     # type=Path -> argparse converts the given string to a Path right away.
     # An explicit file wins over --domain (e.g. a config being tested before it goes to config/domains/).
-    parser.add_argument("--config", type=Path, help="Path to a YAML config outside config/domains/")
+    parser.add_argument(
+        "--config", type=Path, help="Path to a YAML config outside config/domains/"
+    )
     # Parsing; on invalid arguments argparse prints the error itself and exits (exit code 2).
     args = parser.parse_args(argv)
 
@@ -341,8 +365,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     # Logging is configured only in execution mode: INFO level, format with time and level.
     # force=True removes previously attached handlers (Databricks/IPython often already has some),
     # otherwise basicConfig would be silently ignored and the logs would not show up.
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", force=True)
-    from pyspark.sql import SparkSession  # lazy import: dry-run and unit tests do not need Spark
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", force=True
+    )
+    from pyspark.sql import (
+        SparkSession,
+    )  # lazy import: dry-run and unit tests do not need Spark
 
     # On Databricks returns the existing session (the notebook/job already has one); locally via
     # Databricks Connect / the VS Code extension - a remote session.

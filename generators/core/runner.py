@@ -27,5 +27,7 @@ def run_days(
             stats["files"] += 1
             stats[f"rows {file.system}.{file.table}"] += len(file.rows)
         if log and (position % 30 == 0 or position == len(days)):
-            log(f"{day}  {position}/{len(days)} days  {stats['files']} files  {stats['bytes'] / 1e6:,.0f} MB")
+            log(
+                f"{day}  {position}/{len(days)} days  {stats['files']} files  {stats['bytes'] / 1e6:,.0f} MB"
+            )
     return stats

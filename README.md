@@ -201,13 +201,34 @@ From a notebook (see `00_kickoff.ipynb`, step 2 for the `sys.path` setup):
 
 ```python
 from generators import generator_cli
+
 sim_main = generator_cli("retail")
 
-sim_main(["backfill", "--start", "2025-01-01", "--end", "2025-01-30",
-          "--scale", "0.2", "--output", "/Volumes/moustache_markt_sources/landing"])
+sim_main(
+    [
+        "backfill",
+        "--start",
+        "2025-01-01",
+        "--end",
+        "2025-01-30",
+        "--scale",
+        "0.2",
+        "--output",
+        "/Volumes/moustache_markt_sources/landing",
+    ]
+)
 
-sim_main(["daily", "--date", "2026-10-01", "--schema-version", "v2",
-          "--output", "/Volumes/moustache_markt_sources/landing"])
+sim_main(
+    [
+        "daily",
+        "--date",
+        "2026-10-01",
+        "--schema-version",
+        "v2",
+        "--output",
+        "/Volumes/moustache_markt_sources/landing",
+    ]
+)
 ```
 
 Locally, from the repo root (Parquet output requires `pyarrow`):

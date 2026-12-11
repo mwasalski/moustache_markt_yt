@@ -15,32 +15,77 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from .calendar_us import ONLINE_HOURS, demand_multiplier, is_black_week, local_to_utc, sample_local_time
+from .calendar_us import (
+    ONLINE_HOURS,
+    demand_multiplier,
+    is_black_week,
+    local_to_utc,
+    sample_local_time,
+)
 from ..core.chaos import corrupt_numbers, lateness, with_duplicates
 from ..core.formats import epoch_millis, iso_utc
 from . import reference_data as ref
 from ..core.rng import Weighted, make_rng, pick_weighted, poisson
-from .world import (CENT, CITY_PICKER, ZERO, Customer, DayContext, Location, Product, World, sales_tax_rate,
-                    zip_code)
+from .world import (
+    CENT,
+    CITY_PICKER,
+    ZERO,
+    Customer,
+    DayContext,
+    Location,
+    Product,
+    World,
+    sales_tax_rate,
+    zip_code,
+)
 from ..core.writers import OutputFile
 
-LOOKBACK_DAYS = 30  # longest order lifecycle (payment, shipping, 14-day return) plus late delivery
+LOOKBACK_DAYS = (
+    30  # longest order lifecycle (payment, shipping, 14-day return) plus late delivery
+)
 MAX_DELAY_DAYS = 2
 FREE_SHIPPING_FROM = Decimal("35.00")
 
 CHANNELS = Weighted([("WEB", 0.62), ("APP", 0.28), ("MARKETPLACE", 0.10)])
 LINE_COUNTS = Weighted([(1, 0.68), (2, 0.2), (3, 0.08), (4, 0.03), (5, 0.01)])
-PAYMENTS = Weighted([("CARD", 0.44), ("PAYPAL", 0.24), ("APPLE_PAY", 0.08), ("INSTALLMENTS", 0.10),
-                     ("PAY_LATER", 0.10), ("BANK_TRANSFER", 0.04)])
+PAYMENTS = Weighted(
+    [
+        ("CARD", 0.44),
+        ("PAYPAL", 0.24),
+        ("APPLE_PAY", 0.08),
+        ("INSTALLMENTS", 0.10),
+        ("PAY_LATER", 0.10),
+        ("BANK_TRANSFER", 0.04),
+    ]
+)
 DELIVERIES = Weighted([("STANDARD", 0.62), ("EXPRESS", 0.20), ("STORE_PICKUP", 0.18)])
 PROMO_RATES = (Decimal("0.05"), Decimal("0.10"), Decimal("0.15"))
-GUEST_NAMES = ("contact", "shopping", "gamer", "mike", "jenny", "office", "alex", "chris")
+GUEST_NAMES = (
+    "contact",
+    "shopping",
+    "gamer",
+    "mike",
+    "jenny",
+    "office",
+    "alex",
+    "chris",
+)
 GUEST_DOMAINS = ("gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "aol.com")
 CORRUPTIBLE = {
-    "v1": (("order_total",), ("tax_amount",), ("delivery", "shipping_fee"), ("items", "*", "unit_price"),
-           ("items", "*", "discount")),
-    "v2": (("order_total",), ("tax_amount",), ("delivery", "fee"), ("items", "*", "price", "amount"),
-           ("items", "*", "price", "discount")),
+    "v1": (
+        ("order_total",),
+        ("tax_amount",),
+        ("delivery", "shipping_fee"),
+        ("items", "*", "unit_price"),
+        ("items", "*", "discount"),
+    ),
+    "v2": (
+        ("order_total",),
+        ("tax_amount",),
+        ("delivery", "fee"),
+        ("items", "*", "price", "amount"),
+        ("items", "*", "price", "discount"),
+    ),
 }
 
 
@@ -100,12 +145,23 @@ def generate_orders(world: World, created_day: date) -> list[Order]:
     if not context.online:
         return []
     rng = make_rng(config.seed, "ecom", created_day)
-    count = poisson(rng, config.online_orders_per_day * config.scale * demand_multiplier(created_day, "online"))
+    count = poisson(
+        rng,
+        config.online_orders_per_day
+        * config.scale
+        * demand_multiplier(created_day, "online"),
+    )
     sequence: dict[str, int] = defaultdict(int)
     return [_order(world, context, rng, created_day, sequence) for _ in range(count)]
 
 
-def _order(world: World, context: DayContext, rng: random.Random, day: date, sequence: dict[str, int]) -> Order:
+def _order(
+    world: World,
+    context: DayContext,
+    rng: random.Random,
+    day: date,
+    sequence: dict[str, int],
+) -> Order:
     channel = CHANNELS(rng)
     created_at = local_to_utc(sample_local_time(rng, day, ONLINE_HOURS))
     if channel == "MARKETPLACE":
@@ -126,12 +182,22 @@ def _order(world: World, context: DayContext, rng: random.Random, day: date, seq
     is_b2b = (customer.customer_type == "B2B") if customer else rng.random() < 0.03
 
     drafts = _draft_lines(rng, context)
-    subtotal = sum((unit * quantity - promo for _, quantity, unit, promo, _ in drafts), ZERO)
+    subtotal = sum(
+        (unit * quantity - promo for _, quantity, unit, promo, _ in drafts), ZERO
+    )
     voucher_code, header_discount = _voucher(rng, day, channel, subtotal)
     lines = tuple(
-        OrderLine(line_no, product, quantity, unit,
-                  promo + _allocate(header_discount, unit * quantity - promo, subtotal), warranty)
-        for line_no, (product, quantity, unit, promo, warranty) in enumerate(drafts, start=1)
+        OrderLine(
+            line_no,
+            product,
+            quantity,
+            unit,
+            promo + _allocate(header_discount, unit * quantity - promo, subtotal),
+            warranty,
+        )
+        for line_no, (product, quantity, unit, promo, warranty) in enumerate(
+            drafts, start=1
+        )
     )
 
     payment = PAYMENTS(rng)
@@ -140,7 +206,9 @@ def _order(world: World, context: DayContext, rng: random.Random, day: date, seq
     if payment == "PAY_LATER" and subtotal > 1000:
         payment = "CARD"
     delivery = DELIVERIES(rng)
-    store = _pickup_store(world, rng, customer, day) if delivery == "STORE_PICKUP" else None
+    store = (
+        _pickup_store(world, rng, customer, day) if delivery == "STORE_PICKUP" else None
+    )
     if delivery == "STORE_PICKUP" and store is None:
         delivery = "STANDARD"
     if customer is not None:
@@ -151,40 +219,77 @@ def _order(world: World, context: DayContext, rng: random.Random, day: date, seq
     goods = subtotal - header_discount
     fee = _shipping_fee(delivery, goods)
     tax_state = store.state if store is not None else ref.CITY_BY_NAME[city].state
-    tax = (goods * sales_tax_rate(tax_state)).quantize(CENT, ROUND_HALF_UP)  # shipping is not taxed
+    tax = (goods * sales_tax_rate(tax_state)).quantize(
+        CENT, ROUND_HALF_UP
+    )  # shipping is not taxed
     return_factor = sum(line.product.return_factor for line in lines) / len(lines)
     versions = _lifecycle(rng, created_at, payment, delivery, return_factor)
-    return Order(order_id, channel, customer, guest_email, is_b2b, created_at, voucher_code, payment, delivery,
-                 store.location_id if store else None, postal_code, city, fee, tax, goods + fee + tax, lines,
-                 versions)
+    return Order(
+        order_id,
+        channel,
+        customer,
+        guest_email,
+        is_b2b,
+        created_at,
+        voucher_code,
+        payment,
+        delivery,
+        store.location_id if store else None,
+        postal_code,
+        city,
+        fee,
+        tax,
+        goods + fee + tax,
+        lines,
+        versions,
+    )
 
 
-def _draft_lines(rng: random.Random, context: DayContext) -> list[tuple[Product, int, Decimal, Decimal, bool]]:
+def _draft_lines(
+    rng: random.Random, context: DayContext
+) -> list[tuple[Product, int, Decimal, Decimal, bool]]:
     drafts, seen = [], set()
     for position in range(LINE_COUNTS(rng)):
-        use_accessory = position > 0 and bool(context.accessories) and rng.random() < 0.55
-        pool, cum = (context.accessories, context.accessory_cum) if use_accessory else (context.online, context.online_cum)
+        use_accessory = (
+            position > 0 and bool(context.accessories) and rng.random() < 0.55
+        )
+        pool, cum = (
+            (context.accessories, context.accessory_cum)
+            if use_accessory
+            else (context.online, context.online_cum)
+        )
         product = pool[pick_weighted(rng, cum)]
         if product.product_id in seen:
             continue
         seen.add(product.product_id)
-        quantity = rng.choice((1, 1, 1, 2, 3)) if product.is_accessory else (2 if rng.random() < 0.04 else 1)
+        quantity = (
+            rng.choice((1, 1, 1, 2, 3))
+            if product.is_accessory
+            else (2 if rng.random() < 0.04 else 1)
+        )
         unit = context.price(product, "ONLINE")
-        promo = ((unit * quantity * rng.choice(PROMO_RATES)).quantize(CENT, ROUND_HALF_UP)
-                 if rng.random() < 0.06 else ZERO)
+        promo = (
+            (unit * quantity * rng.choice(PROMO_RATES)).quantize(CENT, ROUND_HALF_UP)
+            if rng.random() < 0.06
+            else ZERO
+        )
         warranty = unit >= 250 and rng.random() < 0.12
         drafts.append((product, quantity, unit, promo, warranty))
     return drafts
 
 
-def _allocate(header_discount: Decimal, line_net: Decimal, subtotal: Decimal) -> Decimal:
+def _allocate(
+    header_discount: Decimal, line_net: Decimal, subtotal: Decimal
+) -> Decimal:
     """Header voucher spread over lines; per-line rounding is why header and lines may not reconcile."""
     if header_discount == ZERO or subtotal == ZERO:
         return ZERO
     return (header_discount * line_net / subtotal).quantize(CENT, ROUND_HALF_UP)
 
 
-def _voucher(rng: random.Random, day: date, channel: str, subtotal: Decimal) -> tuple[str | None, Decimal]:
+def _voucher(
+    rng: random.Random, day: date, channel: str, subtotal: Decimal
+) -> tuple[str | None, Decimal]:
     if rng.random() >= 0.08:
         return None, ZERO
     if is_black_week(day):
@@ -196,7 +301,9 @@ def _voucher(rng: random.Random, day: date, channel: str, subtotal: Decimal) -> 
     return "WELCOME10", (subtotal * Decimal("0.10")).quantize(CENT, ROUND_HALF_UP)
 
 
-def _pickup_store(world: World, rng: random.Random, customer: Customer | None, day: date) -> Location | None:
+def _pickup_store(
+    world: World, rng: random.Random, customer: Customer | None, day: date
+) -> Location | None:
     open_stores = [store for store in world.stores if store.is_open(day)]
     if not open_stores:
         return None
@@ -216,11 +323,18 @@ def _shipping_fee(delivery: str, amount: Decimal) -> Decimal:
 
 
 def _guest_email(rng: random.Random) -> str:
-    return f"{rng.choice(GUEST_NAMES)}{rng.randint(1, 9999)}@{rng.choice(GUEST_DOMAINS)}"
+    return (
+        f"{rng.choice(GUEST_NAMES)}{rng.randint(1, 9999)}@{rng.choice(GUEST_DOMAINS)}"
+    )
 
 
-def _lifecycle(rng: random.Random, created_at: datetime, payment: str, delivery: str,
-               return_factor: float) -> tuple[OrderVersion, ...]:
+def _lifecycle(
+    rng: random.Random,
+    created_at: datetime,
+    payment: str,
+    delivery: str,
+    return_factor: float,
+) -> tuple[OrderVersion, ...]:
     def minutes(low: float, high: float) -> timedelta:
         return timedelta(minutes=rng.uniform(low, high))
 
@@ -229,30 +343,58 @@ def _lifecycle(rng: random.Random, created_at: datetime, payment: str, delivery:
 
     versions = [OrderVersion(created_at, "CREATED", "PENDING", None)]
     failure_roll = rng.random()
-    if payment == "BANK_TRANSFER":  # unpaid ACH transfers are cancelled after three days
-        failed, pay_delay, cancel_delay = failure_roll < 0.12, hours(1, 48), hours(72, 75)
+    if (
+        payment == "BANK_TRANSFER"
+    ):  # unpaid ACH transfers are cancelled after three days
+        failed, pay_delay, cancel_delay = (
+            failure_roll < 0.12,
+            hours(1, 48),
+            hours(72, 75),
+        )
     elif payment == "INSTALLMENTS":  # credit decision
-        failed, pay_delay, cancel_delay = failure_roll < 0.15, hours(1, 20), hours(2, 24)
+        failed, pay_delay, cancel_delay = (
+            failure_roll < 0.15,
+            hours(1, 20),
+            hours(2, 24),
+        )
     elif payment == "PAY_LATER":
-        failed, pay_delay, cancel_delay = failure_roll < 0.06, minutes(1, 5), minutes(5, 30)
+        failed, pay_delay, cancel_delay = (
+            failure_roll < 0.06,
+            minutes(1, 5),
+            minutes(5, 30),
+        )
     else:  # CARD, PAYPAL, APPLE_PAY
-        failed, pay_delay, cancel_delay = failure_roll < 0.03, minutes(1, 12), minutes(5, 30)
+        failed, pay_delay, cancel_delay = (
+            failure_roll < 0.03,
+            minutes(1, 12),
+            minutes(5, 30),
+        )
     if failed:
-        versions.append(OrderVersion(created_at + cancel_delay, "CANCELLED", "FAILED", None))
+        versions.append(
+            OrderVersion(created_at + cancel_delay, "CANCELLED", "FAILED", None)
+        )
         return tuple(versions)
 
     paid_at = created_at + pay_delay
     versions.append(OrderVersion(paid_at, "PAID", "PAID", paid_at))
     if rng.random() < 0.02:  # customer cancels before shipping
-        versions.append(OrderVersion(paid_at + hours(1, 10), "CANCELLED", "REFUNDED", paid_at))
+        versions.append(
+            OrderVersion(paid_at + hours(1, 10), "CANCELLED", "REFUNDED", paid_at)
+        )
         return tuple(versions)
 
     shipped_at = paid_at + hours(2, 30)
     versions.append(OrderVersion(shipped_at, "SHIPPED", "PAID", paid_at))
     transit = hours(10, 30) if delivery == "EXPRESS" else hours(18, 72)
-    delivered_at = shipped_at + transit + (hours(0, 72) if delivery == "STORE_PICKUP" else timedelta())
+    delivered_at = (
+        shipped_at
+        + transit
+        + (hours(0, 72) if delivery == "STORE_PICKUP" else timedelta())
+    )
     versions.append(OrderVersion(delivered_at, "DELIVERED", "PAID", paid_at))
-    return_probability = 0.045 * return_factor * (2.0 if payment == "PAY_LATER" else 1.0)  # planted truth
+    return_probability = (
+        0.045 * return_factor * (2.0 if payment == "PAY_LATER" else 1.0)
+    )  # planted truth
     if rng.random() < return_probability:
         returned_at = delivered_at + timedelta(days=rng.uniform(1, 14))
         versions.append(OrderVersion(returned_at, "RETURNED", "REFUNDED", paid_at))
@@ -279,7 +421,9 @@ class OrderCache:
 # --------------------------------------------------------------------------- export
 
 
-def ecom_files(world: World, day: date, version: str, cache: OrderCache) -> list[OutputFile]:
+def ecom_files(
+    world: World, day: date, version: str, cache: OrderCache
+) -> list[OutputFile]:
     config = world.config
     first_export_day = max(day - timedelta(days=MAX_DELAY_DAYS), config.history_start)
     picked = []
@@ -291,17 +435,40 @@ def ecom_files(world: World, day: date, version: str, cache: OrderCache) -> list
                     continue
                 delay = lateness(config, "ecom", f"{order.order_id}#{index}")
                 if export_day + timedelta(days=delay) == day:
-                    picked.append((delay > 0, order.versions[index].at, order.order_id, order, index))
-    picked.sort(key=lambda item: item[:3])  # on time first (by time), late records at the end
+                    picked.append(
+                        (
+                            delay > 0,
+                            order.versions[index].at,
+                            order.order_id,
+                            order,
+                            index,
+                        )
+                    )
+    picked.sort(
+        key=lambda item: item[:3]
+    )  # on time first (by time), late records at the end
     records = [_serialize(world, order, index, version) for *_, order, index in picked]
 
     if config.chaos.type_corruption_rate > 0:
         corrupt_rng = make_rng(config.seed, "chaos-corrupt", "ecom", day)
         for record in records:
-            corrupt_numbers(record, CORRUPTIBLE[version], config.chaos.type_corruption_rate, corrupt_rng)
-    records = with_duplicates(records, config.chaos.duplicate_rate, make_rng(config.seed, "chaos-dup", "ecom", day))
+            corrupt_numbers(
+                record,
+                CORRUPTIBLE[version],
+                config.chaos.type_corruption_rate,
+                corrupt_rng,
+            )
+    records = with_duplicates(
+        records,
+        config.chaos.duplicate_rate,
+        make_rng(config.seed, "chaos-dup", "ecom", day),
+    )
     fmt, extension = ("json_array", "json") if version == "v1" else ("jsonl", "jsonl")
-    return [OutputFile("ecom", "orders", day, f"orders_{day:%Y%m%d}.{extension}", fmt, records)]
+    return [
+        OutputFile(
+            "ecom", "orders", day, f"orders_{day:%Y%m%d}.{extension}", fmt, records
+        )
+    ]
 
 
 def _serialize(world: World, order: Order, index: int, version: str) -> dict:
@@ -340,15 +507,22 @@ def _serialize(world: World, order: Order, index: int, version: str) -> dict:
 def _serialize_line(world: World, order: Order, line: OrderLine, v2: bool) -> dict:
     if not v2:
         return {
-            "line_no": line.line_no, "sku": line.product.sku, "quantity": line.quantity,
-            "unit_price": line.unit_price, "discount": line.discount,
+            "line_no": line.line_no,
+            "sku": line.product.sku,
+            "quantity": line.quantity,
+            "unit_price": line.unit_price,
+            "discount": line.discount,
             "extended_warranty": line.extended_warranty,
         }
     rng = make_rng(world.config.seed, "ecom-v2-seller", order.order_id, line.line_no)
     roll, seller_number = rng.random(), rng.randrange(10_000, 100_000)
     return {
-        "line_no": line.line_no, "sku": line.product.sku, "quantity": line.quantity,
+        "line_no": line.line_no,
+        "sku": line.product.sku,
+        "quantity": line.quantity,
         "price": {"amount": line.unit_price, "discount": line.discount},
         "extended_warranty": line.extended_warranty,
-        "seller_id": f"S-{seller_number}" if roll < 0.07 else None,  # marketplace launch: 3rd-party sellers
+        "seller_id": f"S-{seller_number}"
+        if roll < 0.07
+        else None,  # marketplace launch: 3rd-party sellers
     }

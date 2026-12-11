@@ -52,4 +52,6 @@ def check_domain(name: str, source_systems: tuple[str, ...]) -> None:
     """
     unknown = sorted(set(source_systems) - set(generator_systems(name)))
     if unknown:
-        raise ValueError(f"Generator {name!r} does not deliver systems {unknown}, it delivers {generator_systems(name)}")
+        raise ValueError(
+            f"Generator {name!r} does not deliver systems {unknown}, it delivers {generator_systems(name)}"
+        )

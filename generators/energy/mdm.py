@@ -19,8 +19,17 @@ from ..core.writers import CsvFormat, OutputFile
 from .world import INTERVAL, MeterDay, ServicePoint, World, day_intervals
 
 MAX_INTERVALS = 100
-COLUMNS = ("meter_id", "service_point_id", "read_date", "channel", "uom", "interval_minutes", "interval_count",
-           "version", "quality") + tuple(f"int_{n:03d}" for n in range(1, MAX_INTERVALS + 1))
+COLUMNS = (
+    "meter_id",
+    "service_point_id",
+    "read_date",
+    "channel",
+    "uom",
+    "interval_minutes",
+    "interval_count",
+    "version",
+    "quality",
+) + tuple(f"int_{n:03d}" for n in range(1, MAX_INTERVALS + 1))
 
 
 def missed_call_in(world: World, sp: ServicePoint, day: date) -> int:
@@ -39,7 +48,9 @@ def _estimate(world: World, sp: ServicePoint, day: date) -> MeterDay:
     def fit(values: list[float] | None) -> list[float] | None:
         if values is None:
             return None
-        return [values[min(len(values) - 1, k * len(values) // count)] for k in range(count)]
+        return [
+            values[min(len(values) - 1, k * len(values) // count)] for k in range(count)
+        ]
 
     return MeterDay(fit(past.delivered), fit(past.received), [False] * count)
 
@@ -51,27 +62,62 @@ def _channels(sp: ServicePoint, reads: MeterDay) -> list[tuple[str, list[float]]
     return channels
 
 
-def _wide_rows(world: World, sp: ServicePoint, day: date, reads: MeterDay, version: int, estimated: bool, rng) -> list[list]:
+def _wide_rows(
+    world: World,
+    sp: ServicePoint,
+    day: date,
+    reads: MeterDay,
+    version: int,
+    estimated: bool,
+    rng,
+) -> list[list]:
     rows = []
     count = len(reads.delivered)
-    quality = "".join("O" if dark else ("E" if estimated else "A") for dark in reads.outage)
+    quality = "".join(
+        "O" if dark else ("E" if estimated else "A") for dark in reads.outage
+    )
     for channel, values in _channels(sp, reads):
         cells = [f"{v:.3f}" for v in values] + [""] * (MAX_INTERVALS - count)
         if rng.random() < world.config.chaos.type_corruption_rate:
             cells[rng.randrange(count)] = "#VALUE!"
-        rows.append([sp.meter_on(day), sp.sp_id, f"{day:%m/%d/%Y}", channel, "KWH", 15, count, version, quality, *cells])
+        rows.append(
+            [
+                sp.meter_on(day),
+                sp.sp_id,
+                f"{day:%m/%d/%Y}",
+                channel,
+                "KWH",
+                15,
+                count,
+                version,
+                quality,
+                *cells,
+            ]
+        )
     return rows
 
 
-def _long_records(sp: ServicePoint, day: date, reads: MeterDay, version: int, estimated: bool) -> list[dict]:
+def _long_records(
+    sp: ServicePoint, day: date, reads: MeterDay, version: int, estimated: bool
+) -> list[dict]:
     records = []
     intervals = day_intervals(day)
     for channel, values in _channels(sp, reads):
         for (start, _), value, dark in zip(intervals, values, reads.outage):
-            records.append({"meterId": sp.meter_on(day), "servicePointId": sp.sp_id, "channel": channel,
-                            "intervalStart": iso_utc(start), "intervalEnd": iso_utc(start + INTERVAL),
-                            "valueWh": round(value * 1000),
-                            "quality": "OUTAGE" if dark else ("ESTIMATED" if estimated else "ACTUAL"), "version": version})
+            records.append(
+                {
+                    "meterId": sp.meter_on(day),
+                    "servicePointId": sp.sp_id,
+                    "channel": channel,
+                    "intervalStart": iso_utc(start),
+                    "intervalEnd": iso_utc(start + INTERVAL),
+                    "valueWh": round(value * 1000),
+                    "quality": "OUTAGE"
+                    if dark
+                    else ("ESTIMATED" if estimated else "ACTUAL"),
+                    "version": version,
+                }
+            )
     return records
 
 
@@ -82,7 +128,9 @@ def mdm_files(world: World, day: date, version: str) -> list[OutputFile]:
     rng = make_rng(world.config.seed, "chaos-corrupt", "mdm", day)
     out: list = []
 
-    def emit(sp: ServicePoint, data_day: date, reads: MeterDay, number: int, estimated: bool) -> None:
+    def emit(
+        sp: ServicePoint, data_day: date, reads: MeterDay, number: int, estimated: bool
+    ) -> None:
         if version == "v1":
             out.extend(_wide_rows(world, sp, data_day, reads, number, estimated, rng))
         else:
@@ -104,6 +152,25 @@ def mdm_files(world: World, day: date, version: str) -> list[OutputFile]:
                 emit(sp, data_day, world.meter_day(sp, data_day), 2, False)
 
     if version == "v1":
-        return [OutputFile("mdm", "interval_read", day, f"MDM_INTERVAL_{read_day:%Y%m%d}.csv", "csv", out,
-                           csv_format=CsvFormat(columns=COLUMNS))]
-    return [OutputFile("mdm", "interval_read", day, f"reads_{read_day:%Y%m%d}.jsonl.gz", "jsonl", out, gzip=True)]
+        return [
+            OutputFile(
+                "mdm",
+                "interval_read",
+                day,
+                f"MDM_INTERVAL_{read_day:%Y%m%d}.csv",
+                "csv",
+                out,
+                csv_format=CsvFormat(columns=COLUMNS),
+            )
+        ]
+    return [
+        OutputFile(
+            "mdm",
+            "interval_read",
+            day,
+            f"reads_{read_day:%Y%m%d}.jsonl.gz",
+            "jsonl",
+            out,
+            gzip=True,
+        )
+    ]

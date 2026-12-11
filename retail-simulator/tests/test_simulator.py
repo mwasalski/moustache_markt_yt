@@ -21,7 +21,13 @@ def generate(seed: int) -> dict:
         files[str(file.relative_path)] = file.rows
         return 0
 
-    run(SimulationConfig(seed=seed, scale=0.05), DAYS, output_root=None, write=collect, log=None)
+    run(
+        SimulationConfig(seed=seed, scale=0.05),
+        DAYS,
+        output_root=None,
+        write=collect,
+        log=None,
+    )
     return files
 
 
@@ -34,8 +40,19 @@ def test_different_seed_gives_different_data():
 
 
 def test_cli_backfill_writes_partitioned_files(tmp_path, capsys):
-    exit_code = main(["backfill", "--start", "2025-01-01", "--end", "2025-01-02",
-                      "--scale", "0.05", "--output", str(tmp_path)])
+    exit_code = main(
+        [
+            "backfill",
+            "--start",
+            "2025-01-01",
+            "--end",
+            "2025-01-02",
+            "--scale",
+            "0.05",
+            "--output",
+            str(tmp_path),
+        ]
+    )
     assert exit_code == 0
     assert {path.name for path in tmp_path.iterdir()} == {"erp", "crm", "ecom", "pos"}
     assert list(tmp_path.glob("erp/*/load_date=2025-01-02/*"))
@@ -43,4 +60,14 @@ def test_cli_backfill_writes_partitioned_files(tmp_path, capsys):
 
 def test_cli_rejects_unknown_system(tmp_path):
     with pytest.raises(SystemExit):
-        main(["daily", "--date", "2025-01-01", "--systems", "erp,sap", "--output", str(tmp_path)])
+        main(
+            [
+                "daily",
+                "--date",
+                "2025-01-01",
+                "--systems",
+                "erp,sap",
+                "--output",
+                str(tmp_path),
+            ]
+        )

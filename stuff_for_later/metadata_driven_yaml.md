@@ -53,11 +53,15 @@ with open("config/sources.yml") as f:
 
 def read_source(system, path):
     source = SOURCES_CONFIG[system]
-    return spark.read.format(source["format"]).options(**source.get("options", {})).load(path)
+    return (
+        spark.read.format(source["format"])
+        .options(**source.get("options", {}))
+        .load(path)
+    )
 
 
 for volume in DATA_VOLUMES:
-    system = volume["full_name"].split(".")[-1]          # erp, crm, ...
+    system = volume["full_name"].split(".")[-1]  # erp, crm, ...
     for folder in volume["entries"]:
         first_day = dbutils.fs.ls(f"{volume['path']}/{folder}")[0].path
         sample = dbutils.fs.ls(first_day)[0].path

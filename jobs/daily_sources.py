@@ -20,9 +20,13 @@ from datetime import date, timedelta
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Generate yesterday's source files into landing")
+    parser = argparse.ArgumentParser(
+        description="Generate yesterday's source files into landing"
+    )
     # The bundle passes ${workspace.file_path}: on serverless a Python task cannot rely on __file__.
-    parser.add_argument("--repo", required=True, help="repo root (folder with uc_bootstrap.py)")
+    parser.add_argument(
+        "--repo", required=True, help="repo root (folder with uc_bootstrap.py)"
+    )
     # Comma-separated names of files in config/domains/, e.g. "retail,banking".
     parser.add_argument("--domains", default="retail")
     # The job passes {{job.trigger.time.iso_date}}: a repair run of an old run keeps its original date,
@@ -34,11 +38,17 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     # A safety net: a gap of months means landing was reset or the backfill is too short -
     # that is a job for the backfill in 00_kickoff, not for hundreds of "daily" days with type corruption.
     parser.add_argument("--max-catchup-days", type=int, default=7)
-    parser.add_argument("--dry-run", action="store_true", help="only print which days would be generated")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="only print which days would be generated",
+    )
     return parser.parse_args(argv)
 
 
-def days_to_generate(existing: list[date], yesterday: date, max_catchup_days: int) -> list[date]:
+def days_to_generate(
+    existing: list[date], yesterday: date, max_catchup_days: int
+) -> list[date]:
     """Pure function: days missing after the last delivered one, plus yesterday (always rewritten)."""
     if not existing:
         raise RuntimeError("Landing is empty - run the backfill in 00_kickoff first.")
@@ -47,7 +57,9 @@ def days_to_generate(existing: list[date], yesterday: date, max_catchup_days: in
         # The backfill already went past yesterday: nothing a nightly export would deliver.
         return []
     start = min(last + timedelta(days=1), yesterday)
-    days = [start + timedelta(days=offset) for offset in range((yesterday - start).days + 1)]
+    days = [
+        start + timedelta(days=offset) for offset in range((yesterday - start).days + 1)
+    ]
     if len(days) > max_catchup_days:
         raise RuntimeError(
             f"{len(days)} days missing ({start} .. {yesterday}), limit is {max_catchup_days}. "
@@ -67,8 +79,11 @@ def delivered_days(landing: str) -> list[date]:
         for table in os.listdir(os.path.join(landing, system)):
             table_dir = os.path.join(landing, system, table)
             if os.path.isdir(table_dir):
-                days.update(date.fromisoformat(name.removeprefix("load_date="))
-                            for name in os.listdir(table_dir) if name.startswith("load_date="))
+                days.update(
+                    date.fromisoformat(name.removeprefix("load_date="))
+                    for name in os.listdir(table_dir)
+                    if name.startswith("load_date=")
+                )
     return sorted(days)
 
 
@@ -93,17 +108,31 @@ def main(argv: list[str] | None = None) -> None:
     for domain, config in configs.items():
         existing = delivered_days(config.landing_path)
         days = days_to_generate(existing, yesterday, args.max_catchup_days)
-        print(f"[{domain}] run date {args.run_date}, last delivered day {max(existing)}, "
-              f"to generate: {[str(d) for d in days]}")
+        print(
+            f"[{domain}] run date {args.run_date}, last delivered day {max(existing)}, "
+            f"to generate: {[str(d) for d in days]}"
+        )
         if args.dry_run:
             continue
         generate = generator_cli(config.generator)
         # One call per day, exactly what the source systems would send that night.
         # `daily` mode switches on the daily chaos (numbers sent as text, type drift).
         for day in days:
-            generate(["daily", "--date", day.isoformat(), "--output", config.landing_path,
-                      "--systems", ",".join(config.source_systems),
-                      "--scale", str(args.scale), "--schema-version", args.schema_version])
+            generate(
+                [
+                    "daily",
+                    "--date",
+                    day.isoformat(),
+                    "--output",
+                    config.landing_path,
+                    "--systems",
+                    ",".join(config.source_systems),
+                    "--scale",
+                    str(args.scale),
+                    "--schema-version",
+                    args.schema_version,
+                ]
+            )
 
 
 if __name__ == "__main__":

@@ -16,7 +16,15 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from ..core.calendar import is_business_day, next_business_day, previous_business_day
-from ..core.reference import AREA_CODES, CITIES, EMAIL_DOMAINS, FEMALE_FIRST_NAMES, MALE_FIRST_NAMES, SURNAMES, City
+from ..core.reference import (
+    AREA_CODES,
+    CITIES,
+    EMAIL_DOMAINS,
+    FEMALE_FIRST_NAMES,
+    MALE_FIRST_NAMES,
+    SURNAMES,
+    City,
+)
 from ..core.cache import KeyedCache
 from ..core.rng import Weighted, make_rng, poisson
 from .config import SimulationConfig
@@ -25,21 +33,52 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 BANK_FOUNDED = date(2008, 1, 1)
 CITY_PICKER = Weighted([(city, city.weight) for city in CITIES])
-BRANCH_BY_CITY = {city.name: f"{position + 1:04d}" for position, city in enumerate(CITIES)}
-COMPANY_WORDS = ("Harbor", "Granite", "Maple", "Bay State", "Liberty", "Summit", "Pioneer", "Atlantic", "Charter", "Elm")
-COMPANY_TRADES = ("Plumbing", "Bakery", "Dental", "Landscaping", "Consulting", "Auto Repair", "Realty", "Catering",
-                  "Construction", "Fitness")
+BRANCH_BY_CITY = {
+    city.name: f"{position + 1:04d}" for position, city in enumerate(CITIES)
+}
+COMPANY_WORDS = (
+    "Harbor",
+    "Granite",
+    "Maple",
+    "Bay State",
+    "Liberty",
+    "Summit",
+    "Pioneer",
+    "Atlantic",
+    "Charter",
+    "Elm",
+)
+COMPANY_TRADES = (
+    "Plumbing",
+    "Bakery",
+    "Dental",
+    "Landscaping",
+    "Consulting",
+    "Auto Repair",
+    "Realty",
+    "Catering",
+    "Construction",
+    "Fitness",
+)
 COMPANY_FORMS = ("LLC", "Inc.", "Corp.", "Co.", "LLP")
-PAY_SCHEDULES = Weighted([("BW0", 0.27), ("BW1", 0.27), ("SM", 0.21), (None, 0.25)])  # BW = biweekly Fridays
-PAYDAY_ANCHOR = date(2025, 1, 3)  # a Friday: BW0 is paid on even weeks from here, BW1 on odd ones
+PAY_SCHEDULES = Weighted(
+    [("BW0", 0.27), ("BW1", 0.27), ("SM", 0.21), (None, 0.25)]
+)  # BW = biweekly Fridays
+PAYDAY_ANCHOR = date(
+    2025, 1, 3
+)  # a Friday: BW0 is paid on even weeks from here, BW1 on odd ones
 EMAIL_DOMAINS_PICKER = Weighted(EMAIL_DOMAINS)
-CHANGE_KINDS = Weighted([("ADDRESS", 0.35), ("PHONE", 0.25), ("EMAIL", 0.3), ("NAME", 0.1)])
+CHANGE_KINDS = Weighted(
+    [("ADDRESS", 0.35), ("PHONE", 0.25), ("EMAIL", 0.3), ("NAME", 0.1)]
+)
 
 # Bank-wide savings rate decisions (after Fed meetings): every savings account changes on the same day,
 # so that day's account delta file is suddenly as big as a full snapshot.
 SAVINGS_RATES = (
-    (date(2008, 1, 1), Decimal("0.0350")), (date(2025, 9, 18), Decimal("0.0325")),
-    (date(2025, 12, 11), Decimal("0.0300")), (date(2026, 6, 18), Decimal("0.0275")),
+    (date(2008, 1, 1), Decimal("0.0350")),
+    (date(2025, 9, 18), Decimal("0.0325")),
+    (date(2025, 12, 11), Decimal("0.0300")),
+    (date(2026, 6, 18), Decimal("0.0275")),
     (date(2027, 3, 18), Decimal("0.0250")),
 )
 
@@ -115,7 +154,9 @@ class Customer:
 
     @property
     def display_name(self) -> str:
-        return self.company if self.kind == "B" else f"{self.first_name} {self.last_name}"
+        return (
+            self.company if self.kind == "B" else f"{self.first_name} {self.last_name}"
+        )
 
 
 def _scheduled_pay_day(schedule: str | None, day: date) -> bool:
@@ -123,7 +164,9 @@ def _scheduled_pay_day(schedule: str | None, day: date) -> bool:
         days = (day - PAYDAY_ANCHOR).days
         return days % 7 == 0 and (days // 7) % 2 == (0 if schedule == "BW0" else 1)
     if schedule == "SM":
-        last = (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        last = (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(
+            days=1
+        )
         return day.day == 15 or day == last
     return False
 
@@ -140,11 +183,17 @@ def scheduled_days_paid_on(business_day: date) -> list[date]:
 def scheduled_days_collected_on(business_day: date) -> list[date]:
     """Calendar days whose payments are moved FORWARD to this business day (bills, ATM, weekend activity)."""
     start = previous_business_day(business_day) + timedelta(days=1)
-    return [start + timedelta(days=offset) for offset in range((business_day - start).days + 1)]
+    return [
+        start + timedelta(days=offset)
+        for offset in range((business_day - start).days + 1)
+    ]
 
 
 def is_pay_day(customer: Customer, business_day: date) -> bool:
-    return any(_scheduled_pay_day(customer.pay_schedule, day) for day in scheduled_days_paid_on(business_day))
+    return any(
+        _scheduled_pay_day(customer.pay_schedule, day)
+        for day in scheduled_days_paid_on(business_day)
+    )
 
 
 def bills_due(customer: Customer, business_day: date) -> list[tuple[Bill, date]]:
@@ -156,7 +205,9 @@ def bills_due(customer: Customer, business_day: date) -> list[tuple[Bill, date]]
     return due
 
 
-def bill_amount(config: SimulationConfig, customer: Customer, bill: Bill, due: date) -> Decimal:
+def bill_amount(
+    config: SimulationConfig, customer: Customer, bill: Bill, due: date
+) -> Decimal:
     if not bill.variable:
         return bill.amount
     rng = make_rng(config.seed, "bill", customer.index, bill.payee, due.year, due.month)
@@ -179,67 +230,157 @@ def _make_customer(config: SimulationConfig, index: int, since: date) -> Custome
     if kind == "B":
         company = f"{rng.choice(COMPANY_WORDS)} {rng.choice(COMPANY_TRADES)} {rng.choice(COMPANY_FORMS)}"
     city = CITY_PICKER(rng)
-    dob = None if kind == "B" else date(1940, 1, 1) + timedelta(days=rng.randrange(365 * 63))
-    tax_id = f"{rng.randrange(10, 99)}-{rng.randrange(1_000_000, 9_999_999)}" if kind == "B" \
+    dob = (
+        None
+        if kind == "B"
+        else date(1940, 1, 1) + timedelta(days=rng.randrange(365 * 63))
+    )
+    tax_id = (
+        f"{rng.randrange(10, 99)}-{rng.randrange(1_000_000, 9_999_999)}"
+        if kind == "B"
         else f"{rng.randrange(100, 899):03d}{rng.randrange(1, 99):02d}{rng.randrange(1, 9999):04d}"
-    phone = rng.choice(AREA_CODES) + f"{rng.randrange(200, 999)}{rng.randrange(10_000):04d}"
-    local = (company.split()[0] if kind == "B" else f"{first}.{last}").lower().replace(" ", "")
+    )
+    phone = (
+        rng.choice(AREA_CODES) + f"{rng.randrange(200, 999)}{rng.randrange(10_000):04d}"
+    )
+    local = (
+        (company.split()[0] if kind == "B" else f"{first}.{last}")
+        .lower()
+        .replace(" ", "")
+    )
     email = f"{ascii_only(local)}{rng.randrange(100) if rng.random() < 0.4 else ''}@{EMAIL_DOMAINS_PICKER(rng)}"
     if rng.random() < config.chaos.dirty_value_rate:
-        email = rng.choice((email.upper(), f" {email}", email.replace("@", " @"), email + "."))
+        email = rng.choice(
+            (email.upper(), f" {email}", email.replace("@", " @"), email + ".")
+        )
 
     years_open = (config.world_end - since).days / 365.25
     closed = None
     if rng.random() < min(0.6, 0.025 * years_open):
         start = max(since, config.history_start) + timedelta(days=30)
         if start < config.world_end:
-            closed = start + timedelta(days=rng.randrange(max(1, (config.world_end - start).days)))
+            closed = start + timedelta(
+                days=rng.randrange(max(1, (config.world_end - start).days))
+            )
     has_savings = rng.random() < (0.45 if kind == "P" else 0.3)
     sav_opened = since + timedelta(days=rng.randrange(0, 400)) if has_savings else None
     before_go_live = since < config.history_start
-    opening_chk = lognormal_money(rng, 3_500 if kind == "P" else 40_000, 0.9) if before_go_live else ZERO
-    opening_sav = lognormal_money(rng, 12_000 if kind == "P" else 60_000, 1.0) \
-        if has_savings and sav_opened < config.history_start else ZERO
+    opening_chk = (
+        lognormal_money(rng, 3_500 if kind == "P" else 40_000, 0.9)
+        if before_go_live
+        else ZERO
+    )
+    opening_sav = (
+        lognormal_money(rng, 12_000 if kind == "P" else 60_000, 1.0)
+        if has_savings and sav_opened < config.history_start
+        else ZERO
+    )
     has_card = rng.random() < (0.88 if kind == "P" else 0.7)
     bills = []
     if kind == "P":
         if rng.random() < 0.7:
-            bills.append(Bill(1, rng.choice(("PATRIOT MORTGAGE", "BAYSIDE PROPERTY MGMT")), lognormal_money(rng, 1900, 0.35), False))
-        bills.append(Bill(rng.randrange(5, 26), "MOUSTACHE POWER", lognormal_money(rng, 140, 0.4), True))
+            bills.append(
+                Bill(
+                    1,
+                    rng.choice(("PATRIOT MORTGAGE", "BAYSIDE PROPERTY MGMT")),
+                    lognormal_money(rng, 1900, 0.35),
+                    False,
+                )
+            )
+        bills.append(
+            Bill(
+                rng.randrange(5, 26),
+                "MOUSTACHE POWER",
+                lognormal_money(rng, 140, 0.4),
+                True,
+            )
+        )
         if rng.random() < 0.8:
-            bills.append(Bill(rng.randrange(1, 29), "MOUSTACHE MOBILE", lognormal_money(rng, 85, 0.35), False))
+            bills.append(
+                Bill(
+                    rng.randrange(1, 29),
+                    "MOUSTACHE MOBILE",
+                    lognormal_money(rng, 85, 0.35),
+                    False,
+                )
+            )
         if rng.random() < 0.5:
-            bills.append(Bill(rng.randrange(1, 29), "COMMONWEALTH AUTO INS", lognormal_money(rng, 160, 0.3), False))
+            bills.append(
+                Bill(
+                    rng.randrange(1, 29),
+                    "COMMONWEALTH AUTO INS",
+                    lognormal_money(rng, 160, 0.3),
+                    False,
+                )
+            )
     else:
-        bills.append(Bill(1, "BAYSIDE PROPERTY MGMT", lognormal_money(rng, 4_500, 0.5), False))
-        bills.append(Bill(rng.randrange(5, 26), "MOUSTACHE POWER", lognormal_money(rng, 900, 0.6), True))
+        bills.append(
+            Bill(1, "BAYSIDE PROPERTY MGMT", lognormal_money(rng, 4_500, 0.5), False)
+        )
+        bills.append(
+            Bill(
+                rng.randrange(5, 26),
+                "MOUSTACHE POWER",
+                lognormal_money(rng, 900, 0.6),
+                True,
+            )
+        )
 
     horizon_start = max(since, config.history_start)
     horizon_days = (config.world_end - horizon_start).days
-    changes = tuple(sorted(horizon_start + timedelta(days=rng.randrange(1, max(2, horizon_days)))
-                           for _ in range(poisson(rng, 0.35 * max(0, horizon_days) / 365.25))))
+    changes = tuple(
+        sorted(
+            horizon_start + timedelta(days=rng.randrange(1, max(2, horizon_days)))
+            for _ in range(poisson(rng, 0.35 * max(0, horizon_days) / 365.25))
+        )
+    )
     return Customer(
-        index=index, cust_id=f"C{index + 100_000:09d}", kind=kind, first_name=first, last_name=last,
-        company=company, dob=dob, tax_id=tax_id, city=city, zip_code=f"{city.zip_prefix}{rng.randrange(100):02d}",
-        phone=phone, email=email, since=since, closed=closed, branch=BRANCH_BY_CITY[city.name],
-        chk_no=_account_number("20", index), sav_no=_account_number("30", index) if has_savings else None,
-        sav_opened=sav_opened, opening_chk=opening_chk, opening_sav=opening_sav,
-        overdraft_limit=Decimal(rng.choice((0, 0, 0, 500, 1000))) if kind == "P" else Decimal(10_000),
-        card_token=f"tok_{rng.getrandbits(64):016x}" if has_card else None, pan_last4=f"{rng.randrange(10_000):04d}",
+        index=index,
+        cust_id=f"C{index + 100_000:09d}",
+        kind=kind,
+        first_name=first,
+        last_name=last,
+        company=company,
+        dob=dob,
+        tax_id=tax_id,
+        city=city,
+        zip_code=f"{city.zip_prefix}{rng.randrange(100):02d}",
+        phone=phone,
+        email=email,
+        since=since,
+        closed=closed,
+        branch=BRANCH_BY_CITY[city.name],
+        chk_no=_account_number("20", index),
+        sav_no=_account_number("30", index) if has_savings else None,
+        sav_opened=sav_opened,
+        opening_chk=opening_chk,
+        opening_sav=opening_sav,
+        overdraft_limit=Decimal(rng.choice((0, 0, 0, 500, 1000)))
+        if kind == "P"
+        else Decimal(10_000),
+        card_token=f"tok_{rng.getrandbits(64):016x}" if has_card else None,
+        pan_last4=f"{rng.randrange(10_000):04d}",
         card_from=since + timedelta(days=rng.randrange(3, 11)) if has_card else None,
         spend=math.exp(rng.gauss(0, 0.5)) * (2.5 if kind == "B" else 1.0),
         pay_schedule=PAY_SCHEDULES(rng) if kind == "P" else rng.choice(("BW0", "BW1")),
-        net_pay=lognormal_money(rng, 2_200, 0.45) if kind == "P" else lognormal_money(rng, 18_000, 0.7),
+        net_pay=lognormal_money(rng, 2_200, 0.45)
+        if kind == "P"
+        else lognormal_money(rng, 18_000, 0.7),
         revenue=lognormal_money(rng, 2_500, 0.8) if kind == "B" else ZERO,
-        bills=tuple(bills), changes=changes,
+        bills=tuple(bills),
+        changes=changes,
     )
-
 
 
 def customer_state(config: SimulationConfig, customer: Customer, day: date) -> dict:
     """Master data as of the end of `day`: the initial values with every change up to that day applied."""
-    state = {"last_name": customer.last_name, "city": customer.city, "zip_code": customer.zip_code,
-             "phone": customer.phone, "email": customer.email}
+    state = {
+        "last_name": customer.last_name,
+        "city": customer.city,
+        "zip_code": customer.zip_code,
+        "phone": customer.phone,
+        "email": customer.email,
+    }
     for position, changed_on in enumerate(customer.changes):
         if changed_on > day:
             break
@@ -249,9 +390,14 @@ def customer_state(config: SimulationConfig, customer: Customer, day: date) -> d
             state["city"] = CITY_PICKER(rng)
             state["zip_code"] = f"{state['city'].zip_prefix}{rng.randrange(100):02d}"
         elif kind == "PHONE":
-            state["phone"] = rng.choice(AREA_CODES) + f"{rng.randrange(200, 999)}{rng.randrange(10_000):04d}"
+            state["phone"] = (
+                rng.choice(AREA_CODES)
+                + f"{rng.randrange(200, 999)}{rng.randrange(10_000):04d}"
+            )
         elif kind == "EMAIL":
-            state["email"] = f"{ascii_only(customer.first_name).lower()}{rng.randrange(1000)}@{EMAIL_DOMAINS_PICKER(rng)}"
+            state["email"] = (
+                f"{ascii_only(customer.first_name).lower()}{rng.randrange(1000)}@{EMAIL_DOMAINS_PICKER(rng)}"
+            )
         elif kind == "NAME" and customer.kind == "P":
             state["last_name"] = rng.choice(SURNAMES)
     return state
@@ -269,7 +415,12 @@ class World:
             self.customers.append(_make_customer(config, len(self.customers), since))
         day = config.history_start
         while day <= config.world_end:
-            for _ in range(poisson(make_rng(config.seed, "new-customers", day), config.new_customers_per_day * config.scale)):
+            for _ in range(
+                poisson(
+                    make_rng(config.seed, "new-customers", day),
+                    config.new_customers_per_day * config.scale,
+                )
+            ):
                 self.customers.append(_make_customer(config, len(self.customers), day))
             day += timedelta(days=1)
         self.businesses = [c for c in self.customers if c.kind == "B"]

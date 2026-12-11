@@ -31,7 +31,9 @@ def poisson(rng: random.Random, lam: float) -> int:
     return max(0, round(rng.gauss(lam, math.sqrt(lam))))
 
 
-def pick_weighted(rng: random.Random, cum_weights: Sequence[float], upto: int | None = None) -> int:
+def pick_weighted(
+    rng: random.Random, cum_weights: Sequence[float], upto: int | None = None
+) -> int:
     """Index drawn proportionally to weights, optionally restricted to the first `upto` items."""
     high = len(cum_weights) if upto is None else upto
     if high <= 0:

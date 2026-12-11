@@ -11,7 +11,9 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 def iso_utc(moment: datetime) -> str:
     """2025-03-14T10:22:33.123Z"""
-    return moment.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return (
+        moment.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    )
 
 
 def epoch_millis(moment: datetime) -> int:
@@ -26,4 +28,10 @@ def us_amount(value: Decimal) -> str:
 def format_phone(digits: str, style: int) -> str:
     """The same number typed five ways, as people do in free-text CRM fields."""
     a, b, c = digits[:3], digits[3:6], digits[6:]
-    return (f"+1 {a} {b} {c}", digits, f"({a}) {b}-{c}", f"1-{a}-{b}-{c}", f"+1{digits}")[style]
+    return (
+        f"+1 {a} {b} {c}",
+        digits,
+        f"({a}) {b}-{c}",
+        f"1-{a}-{b}-{c}",
+        f"+1{digits}",
+    )[style]

@@ -16,15 +16,27 @@ from .oms import oms_files
 from .scada import scada_files
 from .world import World
 
-GENERATORS = {"mdm": mdm_files, "cis": cis_files, "scada": scada_files, "oms": oms_files}
+GENERATORS = {
+    "mdm": mdm_files,
+    "cis": cis_files,
+    "scada": scada_files,
+    "oms": oms_files,
+}
 
 
-def run(config: SimulationConfig, days: Iterable[date], output_root: Path, version: str = "v1",
-        systems: Iterable[str] = SYSTEMS) -> Counter:
+def run(
+    config: SimulationConfig,
+    days: Iterable[date],
+    output_root: Path,
+    version: str = "v1",
+    systems: Iterable[str] = SYSTEMS,
+) -> Counter:
     world = World(config)
     selected = [name for name in SYSTEMS if name in set(systems)]
 
     def generate_day(day: date) -> list[OutputFile]:
-        return [file for name in selected for file in GENERATORS[name](world, day, version)]
+        return [
+            file for name in selected for file in GENERATORS[name](world, day, version)
+        ]
 
     return run_days(days, generate_day, output_root)

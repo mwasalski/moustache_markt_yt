@@ -10,6 +10,7 @@ from uc_bootstrap import apply_statements, build_statements, load_config, main
 @pytest.fixture
 def write_config(tmp_path):
     """Writes a platform.yml variant and returns its path."""
+
     def write(project="moustache_markt", source_systems="[erp, crm]"):
         path = tmp_path / "platform.yml"
         path.write_text(
@@ -20,6 +21,7 @@ def write_config(tmp_path):
             encoding="utf-8",
         )
         return path
+
     return write
 
 
@@ -27,7 +29,9 @@ def test_default_config_plans_24_statements():
     statements = build_statements(load_config())
     assert len(statements) == 24
     # Parent before child: the sources catalog is created first.
-    assert statements[0].startswith("CREATE CATALOG IF NOT EXISTS moustache_markt_sources")
+    assert statements[0].startswith(
+        "CREATE CATALOG IF NOT EXISTS moustache_markt_sources"
+    )
 
 
 def test_envs_subset_keeps_sources_catalog():

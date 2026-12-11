@@ -37,17 +37,25 @@ def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
 @lru_cache(maxsize=None)
 def federal_holidays(year: int) -> frozenset[date]:
     """Federal Reserve holidays: banks are closed, nothing settles."""
-    fixed = [date(year, 1, 1), date(year, 6, 19), date(year, 7, 4), date(year, 11, 11), date(year, 12, 25)]
+    fixed = [
+        date(year, 1, 1),
+        date(year, 6, 19),
+        date(year, 7, 4),
+        date(year, 11, 11),
+        date(year, 12, 25),
+    ]
     floating = [
-        _nth_weekday(year, 1, 0, 3),   # Martin Luther King Jr. Day
-        _nth_weekday(year, 2, 0, 3),   # Presidents' Day
+        _nth_weekday(year, 1, 0, 3),  # Martin Luther King Jr. Day
+        _nth_weekday(year, 2, 0, 3),  # Presidents' Day
         _nth_weekday(year, 5, 0, -1),  # Memorial Day
-        _nth_weekday(year, 9, 0, 1),   # Labor Day
+        _nth_weekday(year, 9, 0, 1),  # Labor Day
         _nth_weekday(year, 10, 0, 2),  # Columbus Day
         _nth_weekday(year, 11, 3, 4),  # Thanksgiving
     ]
     # The Fed does not move Saturday holidays to Friday - only Sunday ones to Monday.
-    return frozenset([d + timedelta(days=1) if d.weekday() == 6 else d for d in fixed] + floating)
+    return frozenset(
+        [d + timedelta(days=1) if d.weekday() == 6 else d for d in fixed] + floating
+    )
 
 
 def is_business_day(day: date) -> bool:
