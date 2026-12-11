@@ -1,0 +1,16 @@
+resources:
+  jobs:
+    daily:
+      name: daily
+      tasks:
+        - task_key: daily_generation
+          notebook_task:
+            # The notebook in the Git folder of whoever deploys the bundle (see var.git_folder).
+            notebook_path: ${var.git_folder}/00_kickoff
+            source: WORKSPACE
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      # The deploying user's home folder: m.wasalski@gmail.com for target mwasalski,
+      # moustache.data.yt.dev@gmail.com for target ytdev.
+      parent_path: /Workspace/Users/${workspace.current_user.userName}

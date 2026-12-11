@@ -1,0 +1,23 @@
+# Declarative Automation Bundle for moustache_markt_yt.
+# The Databricks extension requires databricks.yml configuration file.
+# See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
+#
+# Workspaces (targets: hosts, profiles, variable values) live in config/workspaces.yml.
+# This file only declares what a workspace has to provide.
+
+bundle:
+  name: moustache_markt_yt
+
+include:
+  - config/workspaces.yml
+  - resources/*.yml
+
+# Declarations only; the values are set per workspace in config/workspaces.yml.
+# Override for a single deploy: databricks bundle deploy -t mwasalski --var="scale=0.2"
+variables:
+  domains:
+    description: Domains that get nightly source files - names of files in config/domains/, comma-separated
+    default: retail
+  scale:
+    description: Data volume of the nightly files; must match SCALE of the backfill in 00_kickoff
+    default: "1.0"
