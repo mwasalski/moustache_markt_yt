@@ -1,0 +1,13 @@
+resources:
+  jobs:
+    daily:
+      name: daily
+      tasks:
+        - task_key: daily_generation
+          notebook_task:
+            notebook_path: /Workspace/Users/moustache.data.yt.dev@gmail.com/moustache_markt_yt/00_kickoff
+            source: WORKSPACE
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      parent_path: /Workspace/Users/moustache.data.yt.dev@gmail.com

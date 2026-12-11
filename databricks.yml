@@ -5,6 +5,9 @@
 bundle:
   name: moustache_markt_yt
 
+include:
+  - resources/*.yml
+
 targets:
   dev:
     mode: development
