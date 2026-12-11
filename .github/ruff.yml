@@ -1,0 +1,37 @@
+name: first_action
+
+# Controls when the workflow will run
+on:
+  # Triggers the workflow on push or pull request events but only for the "main" branch
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv==0.13.10
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+
+      # Odkomentuj, gdy w repo pojawią się pyproject.toml i uv.lock
+      # - name: uv sync --locked
+      #   run: uv sync --locked
+
+      - name: Ruff format check
+        run: uvx ruff format --check .
