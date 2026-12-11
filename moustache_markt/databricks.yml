@@ -18,9 +18,12 @@ variables:
     description: The catalog to use
   schema:
     description: The schema to use
+  git_folder:
+    description: Git folder with the moustache_markt_yt repo in the workspace (notebooks run from there)
+    default: /Workspace/Users/${workspace.current_user.userName}/moustache_markt_yt
 
 targets:
-  dev:
+  mwasalski:
     # The default target uses 'mode: development' to create a development copy.
     # - Deployed resources get prefixed with '[dev my_user_name]'
     # - Any job schedules and triggers are paused by default.
@@ -28,11 +31,11 @@ targets:
     mode: development
     default: true
     workspace:
-      host: https://dbc-af2fcbef-7d92.cloud.databricks.com
+      host: https://dbc-e95039e4-032a.cloud.databricks.com/
     variables:
       catalog: moustache_markt_dev
       schema: ${workspace.current_user.short_name}
-  prod:
+  ytdev:
     mode: production
     workspace:
       host: https://dbc-af2fcbef-7d92.cloud.databricks.com

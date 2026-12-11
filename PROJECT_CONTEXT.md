@@ -23,14 +23,19 @@ Komentarze w kodzie i treść notebooków są po angielsku, bo są przeznaczone 
 03_reality_check.ipynb  odc. 3: audyt typów w bronze (co Spark źle zgadł)
 99_reset.ipynb          reset do nagrywania od nowa (drop tabel / czyszczenie landing)
 uc_bootstrap.py         idempotentny bootstrap UC (katalogi, schematy, volume'y) z YAML
-config/platform.yml     JEDYNE miejsce z nazwami: project, environments, source_systems, curated_layers
+config/domains/<domena>.yml   jeden plik na branżę: project, generator, environments, source_systems, curated_layers
 schemas/*.sql           snapshoty DDL tabel bronze (SHOW CREATE TABLE), wersjonowane w Git
 stuff_for_later/metadata_driven_yaml.md   plan: config/sources.yml + jedna funkcja read_source()
-retail-simulator/simulator/               generator danych źródłowych
+generators/__init__.py  rejestr generatorów i wspólny kontrakt CLI
+generators/retail/      generator retail (dawniej retail-simulator/simulator)
+jobs/daily_sources.py   nocny job: wczorajsze pliki dla wybranych branż (resources/daily_sources.job.yml)
 moustache-markt-yt/     pusty szkielet pakietu uv (na razie nieużywany)
 ```
 
-## Układ Unity Catalog (z `config/platform.yml`, `project: moustache_markt`)
+## Wiele branż
+Użytkownik wybiera branże w widgecie `domains` w `00_kickoff`. Każda branża to osobna fikcyjna firma: własny plik `config/domains/<domena>.yml`, własny generator w `generators/<nazwa>/` i własne katalogi `<project>_sources`, `<project>_dev`, `<project>_prod`. Na razie jest tylko `retail`, kolejna planowana to bank. Notebooki 01–03 i 99 mają widget `catalog_prefix`.
+
+## Układ Unity Catalog (retail: `config/domains/retail.yml`, `project: moustache_markt`)
 ```
 moustache_markt_sources            "świat zewnętrzny", pisze tu tylko symulator
 └── landing                        volume'y: erp, crm, ecom, pos
@@ -48,7 +53,7 @@ moustache_markt_dev / _prod        identyczna struktura
 - `apply_statements(statements, execute)`: funkcja wykonująca SQL jest wstrzykiwana (`spark.sql` albo stub w testach).
 - CLI: `--dry-run`, `--envs dev`, `--config`. Z notebooka wywołuje się to jako `uc_main(["--dry-run"])`. Listę argumentów trzeba podać jawnie, inaczej argparse sięgnie po `sys.argv`.
 
-## Symulator (`retail-simulator/simulator`)
+## Generator retail (`generators/retail`)
 - Jest deterministyczny: każdy strumień losowości ma klucz (`make_rng(seed, *key)`), więc wynik nie zależy od kolejności wywołań. Świat (`World`) jest czystą funkcją configu, dlatego dowolny dzień można wygenerować osobno, a ponowne uruchomienie daje identyczne pliki. Horyzont świata: 2025-01-01 .. 2027-12-31.
 - Tryby: `backfill --start --end` oraz `daily --date`. Opcje: `--scale` (1.0 ≈ 0.9 GB całej historii), `--systems`, `--seed 42`, `--schema-version v1|v2`, `--type-corruption-rate`, `--parquet-type-drift-rate`.
 - Moduły: `world.py` (produkty, ok. 2500; klienci, 40k na start plus nowi; lokalizacje; osie czasu zmian klientów), `erp.py`, `crm.py`, `ecom.py`, `pos.py`, `chaos.py`, `calendar_us.py` (zamknięcia sklepów: Wielkanoc, Thanksgiving, Boże Narodzenie; strefa US Eastern; sezonowość; Black Week), `reference_data.py`, `writers.py` (Parquet przez pyarrow, CSV, JSON i JSONL, pojedynczy zapis na plik, bo FUSE volume'ów nie obsługuje append).
@@ -120,5 +125,5 @@ Każda tabela ma dodatkowo `load_date DATE`, `_source_file` i `_ingested_at`.
 
   Później ten sam plik może trzymać `target`/`load_mode`, `schema_hints` (Auto Loader), `primary_key`/`cdc_column` (MERGE w silver) i `expectations` (DQ). Do tego check „folder w landing, którego nie ma w configu”.
 - Kolejne kroki serii: Auto Loader (checkpointy w `ops.checkpoints`), silver (typowanie na podstawie raportu z 03, deduplikacja, CDC MERGE dla CRM, parsowanie formatów POS), obsługa `daily` i schema v2, potem gold.
-- 01, 02 i 03 hardkodują `CATALOG_PREFIX = "moustache_markt"` i `ENV = "dev"`, zamiast brać je z `platform.yml` jak 00.
+- 01, 02 i 03 biorą prefiks z widgetu `catalog_prefix`, ale `ENV = "dev"` jest nadal zahardkodowane.
 - Kod notebooków jest pisany dydaktycznie, z gęstymi komentarzami wyjaśniającymi „dlaczego”. Nowy kod powinien trzymać ten sam styl.

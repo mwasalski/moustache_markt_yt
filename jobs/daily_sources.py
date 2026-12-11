@@ -1,12 +1,14 @@
 """Nightly source-system export: generates yesterday's files into landing, like real upstream systems would.
 
 Usage:
-    python jobs/daily_sources.py --repo <repo root> --run-date 2026-12-11      # writes load_date=2026-12-10
+    python jobs/daily_sources.py --repo <repo root> --run-date 2026-12-11                    # retail, load_date=2026-12-10
+    python jobs/daily_sources.py --repo <repo root> --run-date 2026-12-11 --domains retail,banking
     python jobs/daily_sources.py --repo <repo root> --run-date 2026-12-11 --dry-run
 
+Every domain is handled on its own: its own landing (<project>_sources.landing), its own generator.
 Catch-up: if the job did not run for a few days, the missing days are generated too (up to --max-catchup-days).
-Yesterday is always regenerated, so a retry after a failure halfway through a day simply rewrites the same files:
-the simulator is deterministic, the same day in daily mode always produces identical bytes.
+Yesterday is always regenerated, so a retry after a failure simply rewrites the same files:
+the generators are deterministic, the same day in daily mode always produces identical bytes.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate yesterday's source files into landing")
     # The bundle passes ${workspace.file_path}: on serverless a Python task cannot rely on __file__.
     parser.add_argument("--repo", required=True, help="repo root (folder with uc_bootstrap.py)")
+    # Comma-separated names of files in config/domains/, e.g. "retail,banking".
+    parser.add_argument("--domains", default="retail")
     # The job passes {{job.trigger.time.iso_date}}: a repair run of an old run keeps its original date,
     # unlike date.today(), which would silently generate a different day.
     parser.add_argument("--run-date", type=date.fromisoformat, default=date.today())
@@ -52,35 +56,54 @@ def days_to_generate(existing: list[date], yesterday: date, max_catchup_days: in
     return days
 
 
+def delivered_days(landing: str) -> list[date]:
+    """Every load_date=... folder in landing, across all systems and tables.
+
+    The latest one is the last delivered day. Some systems skip days (retail POS on store closures),
+    so no single table can be trusted on its own - the maximum over all of them can.
+    """
+    days = set()
+    for system in os.listdir(landing):
+        for table in os.listdir(os.path.join(landing, system)):
+            table_dir = os.path.join(landing, system, table)
+            if os.path.isdir(table_dir):
+                days.update(date.fromisoformat(name.removeprefix("load_date="))
+                            for name in os.listdir(table_dir) if name.startswith("load_date="))
+    return sorted(days)
+
+
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
-    for path in (args.repo, os.path.join(args.repo, "retail-simulator")):
-        if path not in sys.path:
-            sys.path.insert(0, path)
+    # The repo root is enough: uc_bootstrap.py and the generators/ package both live there.
+    if args.repo not in sys.path:
+        sys.path.insert(0, args.repo)
 
     # Imported after sys.path is set - both live in the repo, not in an installed package.
-    from uc_bootstrap import load_config
-    from simulator.config import DAILY_CHAOS_OVERRIDES, SimulationConfig
-    from simulator.runner import run
-
-    landing = load_config(os.path.join(args.repo, "config", "platform.yml")).landing_path
-    # ERP delivers a full snapshot every single day (POS skips store closure days),
-    # so its folders tell reliably which days have already been delivered.
-    erp_dir = os.path.join(landing, "erp", "category")
-    existing = [date.fromisoformat(name.removeprefix("load_date="))
-                for name in (os.listdir(erp_dir) if os.path.isdir(erp_dir) else [])
-                if name.startswith("load_date=")]
+    from uc_bootstrap import domain_config_path, load_config
+    from generators import check_domain, generator_cli
 
     yesterday = args.run_date - timedelta(days=1)
-    days = days_to_generate(existing, yesterday, args.max_catchup_days)
-    print(f"Run date {args.run_date}, last delivered day {max(existing)}, to generate: {[str(d) for d in days]}")
-    if not days or args.dry_run:
-        return
+    domains = [name.strip() for name in args.domains.split(",") if name.strip()]
+    # Validate every domain before generating anything: a typo in the last one should not
+    # leave the first ones generated and the run marked as failed halfway through.
+    configs = {domain: load_config(domain_config_path(domain)) for domain in domains}
+    for config in configs.values():
+        check_domain(config.generator, config.source_systems)
 
-    # The same config the simulator CLI builds for `daily`: type corruption and Parquet type drift ON.
-    config = SimulationConfig(scale=args.scale).with_chaos(**DAILY_CHAOS_OVERRIDES)
-    stats = run(config, days, landing, args.schema_version)
-    print(f"Done: {stats['files']} files, {stats['bytes'] / 1e6:,.1f} MB")
+    for domain, config in configs.items():
+        existing = delivered_days(config.landing_path)
+        days = days_to_generate(existing, yesterday, args.max_catchup_days)
+        print(f"[{domain}] run date {args.run_date}, last delivered day {max(existing)}, "
+              f"to generate: {[str(d) for d in days]}")
+        if args.dry_run:
+            continue
+        generate = generator_cli(config.generator)
+        # One call per day, exactly what the source systems would send that night.
+        # `daily` mode switches on the daily chaos (numbers sent as text, type drift).
+        for day in days:
+            generate(["daily", "--date", day.isoformat(), "--output", config.landing_path,
+                      "--systems", ",".join(config.source_systems),
+                      "--scale", str(args.scale), "--schema-version", args.schema_version])
 
 
 if __name__ == "__main__":

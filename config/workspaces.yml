@@ -1,0 +1,39 @@
+# Workspaces = bundle targets. The only place with hosts, CLI profiles and per-workspace settings.
+# Included by databricks.yml, so `databricks bundle deploy -t <name>` picks one of the targets below.
+#
+#   databricks bundle deploy -t mwasalski     # private sandbox workspace (m.wasalski@gmail.com)
+#   databricks bundle deploy -t ytdev         # workspace used for the YouTube recordings
+#
+# host and profile must be written out literally: the CLI needs them to log in BEFORE it resolves
+# ${var...}, so `host: ${var.host}` fails. Everything else goes into `variables:` (declared in databricks.yml).
+#
+# Catalog / schema names are NOT here: they come from config/domains/<domain>.yml, read by the Python code.
+# Keeping them in one place means the bundle and the notebooks can never disagree.
+
+targets:
+  # Private sandbox: experiments before anything goes to the recording workspace.
+  # mode: development -> resources are prefixed with "[dev <user>]" and job schedules are PAUSED.
+  mwasalski:
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-e95039e4-032a.cloud.databricks.com
+      profile: dev_
+    variables:
+      domains: retail
+      scale: "1.0"
+
+  # Recording workspace (moustache.data.yt.dev@gmail.com): what viewers see, schedules really run.
+  # mode: production -> no name prefixes, schedules active, a single copy in a fixed folder.
+  ytdev:
+    mode: production
+    workspace:
+      host: https://dbc-af2fcbef-7d92.cloud.databricks.com
+      profile: moustache-data-dev-yt
+      root_path: /Workspace/Users/moustache.data.yt.dev@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    permissions:
+      - user_name: moustache.data.yt.dev@gmail.com
+        level: CAN_MANAGE
+    variables:
+      domains: retail
+      scale: "1.0"

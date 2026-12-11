@@ -1,12 +1,13 @@
 """Idempotent Unity Catalog bootstrap for the retail platform: catalogs, schemas, volumes.
 
 Usage:
-    python uc_bootstrap.py --dry-run      # print the SQL plan, no Spark needed
-    python uc_bootstrap.py                # run on Databricks (job task / VS Code extension)
-    python uc_bootstrap.py --envs dev     # shared sources + a single environment only
-    python uc_bootstrap.py --config other.yml --dry-run   # a different config file
+    python uc_bootstrap.py --dry-run                   # print the SQL plan (retail domain), no Spark needed
+    python uc_bootstrap.py                             # run on Databricks (job task / VS Code extension)
+    python uc_bootstrap.py --domain banking --dry-run  # another domain: config/domains/banking.yml
+    python uc_bootstrap.py --envs dev                  # shared sources + a single environment only
+    python uc_bootstrap.py --config other.yml --dry-run   # a config file outside config/domains/
 
-Configuration (project name, environments, systems, layers): config/platform.yml.
+Configuration (project name, generator, environments, systems, layers): config/domains/<domain>.yml.
 """
 # Module docstring (above) - the first value in the file, ends up in `uc_bootstrap.__doc__`
 # and shows up in `help(uc_bootstrap)`. Usage details: README_uc_bootstrap.md.
@@ -42,10 +43,13 @@ import yaml
 # On its own it prints nothing - only logging.basicConfig() in main() attaches a handler.
 logger = logging.getLogger(__name__)
 
-# Default config file, resolved relative to THIS file (__file__), not the working directory.
-# The working directory differs in a terminal, a notebook and a job - __file__ is always the same.
-# resolve() makes the path absolute, .parent is the folder containing uc_bootstrap.py, "/" joins paths.
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config" / "platform.yml"
+# Folder with one config file per domain (retail.yml, banking.yml, ...), resolved relative to THIS file
+# (__file__), not the working directory. The working directory differs in a terminal, a notebook and a job -
+# __file__ is always the same. resolve() makes the path absolute, .parent is the folder containing
+# uc_bootstrap.py, "/" joins paths.
+DOMAINS_DIR = Path(__file__).resolve().parent / "config" / "domains"
+# The domain used when none is given - the one the series started with.
+DEFAULT_DOMAIN = "retail"
 
 # Fixed object names that do not depend on the config. Kept in one place because they are used
 # both by the DDL statements and by the volume paths (landing_path, checkpoints_path).
@@ -64,12 +68,14 @@ UC_IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
 
 # frozen=True -> the instance is immutable (assigning to a field raises FrozenInstanceError)
 # and hashable. The platform config should not change while the script is running.
-# The fields have NO default values: the only source of values is config/platform.yml.
+# The fields have NO default values: the only source of values is config/domains/<domain>.yml.
 # If defaults lived both here and in the YAML, sooner or later they would drift apart.
 @dataclass(frozen=True)
 class PlatformConfig:
     # Prefix of all catalogs, e.g. "moustache_markt" -> moustache_markt_sources, moustache_markt_dev.
     project: str
+    # Which package in generators/ produces this domain's source files, e.g. "retail".
+    generator: str
     # Environments that each get a separate catalog. A tuple (not a list) because it is
     # immutable - it fits frozen=True (a list could be modified "from the inside").
     environments: tuple[str, ...]
@@ -139,25 +145,42 @@ def _config_from_dict(raw: Any, source: str) -> PlatformConfig:
     # A typo in a key is reported as an error - silently ignored, it would cause a hard-to-find bug.
     if unknown or missing:
         raise ValueError(f"{source}: unknown keys {unknown}, missing keys {missing}")
-    # project is a single string, not a list.
-    if not isinstance(raw["project"], str):
-        raise ValueError(f"{source}: 'project' must be a string, got {raw['project']!r}")
+    # project and generator are single strings, not lists.
+    for key in ("project", "generator"):
+        if not isinstance(raw[key], str):
+            raise ValueError(f"{source}: '{key}' must be a string, got {raw[key]!r}")
     # Build the immutable object. Validity of the names themselves (snake_case) is checked later
     # by _identifier() in build_statements - one place for name validation instead of two.
     return PlatformConfig(
         project=raw["project"],
+        generator=raw["generator"],
         environments=_name_list(raw, "environments", source),
         source_systems=_name_list(raw, "source_systems", source),
         curated_layers=_name_list(raw, "curated_layers", source),
     )
 
 
+# Domains = config files in config/domains/, e.g. ["retail"]. A new domain = a new YAML file.
+def available_domains() -> list[str]:
+    """Names of all domains that have a config file."""
+    # .stem is the file name without the extension: retail.yml -> "retail".
+    return sorted(path.stem for path in DOMAINS_DIR.glob("*.yml"))
+
+
+# Path to a domain's config file; the domain name is validated, because it becomes part of a path.
+def domain_config_path(domain: str) -> Path:
+    path = DOMAINS_DIR / f"{_identifier(domain)}.yml"
+    if not path.is_file():
+        raise ValueError(f"Unknown domain {domain!r}, available: {available_domains()}")
+    return path
+
+
 # Public API: reads the YAML file and returns a validated config.
-# Accepts str or Path; defaults to config/platform.yml next to this module.
-def load_config(path: str | Path = DEFAULT_CONFIG_PATH) -> PlatformConfig:
+# Accepts str or Path; defaults to the retail domain config.
+def load_config(path: str | Path | None = None) -> PlatformConfig:
     """Reads and validates the platform config from a YAML file."""
     # Path(...) on a Path is safe - it returns an equivalent path.
-    path = Path(path)
+    path = Path(path) if path is not None else domain_config_path(DEFAULT_DOMAIN)
     # encoding="utf-8" explicitly: on Windows the default encoding is cp1250/cp1252 and non-ASCII
     # characters in YAML comments would get mangled. Missing file -> FileNotFoundError with the full path.
     with path.open(encoding="utf-8") as file:
@@ -295,17 +318,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     # store_true -> a flag without a value; present = True, absent = False.
     # argparse turns the hyphen into an underscore: --dry-run -> args.dry_run.
     parser.add_argument("--dry-run", action="store_true", help="Print the SQL plan only")
+    # Which domain to set up: the name of a file in config/domains/ (retail by default).
+    parser.add_argument("--domain", default=DEFAULT_DOMAIN, help=f"Domain, one of: {', '.join(available_domains())}")
     # type=Path -> argparse converts the given string to a Path right away.
-    # Defaults to config/platform.yml next to this module, so a job does not need to pass the flag.
-    parser.add_argument(
-        "--config", type=Path, default=DEFAULT_CONFIG_PATH,
-        help=f"Path to the platform YAML config (default: {DEFAULT_CONFIG_PATH.name} next to this script)",
-    )
+    # An explicit file wins over --domain (e.g. a config being tested before it goes to config/domains/).
+    parser.add_argument("--config", type=Path, help="Path to a YAML config outside config/domains/")
     # Parsing; on invalid arguments argparse prints the error itself and exits (exit code 2).
     args = parser.parse_args(argv)
 
     # Load and validate the YAML - a broken file stops the script before any SQL is built.
-    config = load_config(args.config)
+    config = load_config(args.config or domain_config_path(args.domain))
     # The SQL plan is always built, also in dry-run mode - so validation (names, environments)
     # works locally, without Spark.
     statements = build_statements(config, args.envs)

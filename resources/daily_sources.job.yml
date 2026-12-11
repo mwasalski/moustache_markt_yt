@@ -14,6 +14,12 @@ resources:
       # Two overlapping runs would write the same files at the same time.
       max_concurrent_runs: 1
 
+      # Which domains get their nightly files: names of files in config/domains/, comma-separated.
+      # Can be overridden per run, e.g. "Run now with different parameters" -> domains = retail,banking.
+      parameters:
+        - name: domains
+          default: ${var.domains}
+
       tasks:
         - task_key: generate
           spark_python_task:
@@ -21,10 +27,12 @@ resources:
             parameters:
               - --repo
               - ${workspace.file_path}
+              - --domains
+              - "{{job.parameters.domains}}"
               - --run-date
               - "{{job.trigger.time.iso_date}}"
               - --scale
-              - "1.0"
+              - ${var.scale}
           environment_key: default
           max_retries: 1
           min_retry_interval_millis: 300000

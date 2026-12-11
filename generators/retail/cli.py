@@ -1,7 +1,7 @@
 """Command line.
 
-    python -m simulator backfill --start 2025-01-01 --end 2026-09-30 --output /Volumes/retail_sources/landing
-    python -m simulator daily --date 2026-10-01 --output /Volumes/retail_sources/landing --schema-version v2
+    sim_main(["backfill", "--start", "2025-01-01", "--end", "2026-09-30", "--output", "/Volumes/moustache_markt_sources/landing"])
+    sim_main(["daily", "--date", "2026-10-01", "--output", "/Volumes/moustache_markt_sources/landing", "--schema-version", "v2"])
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from .runner import run
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m simulator", description="Retail source-system simulator")
+    parser = argparse.ArgumentParser(prog="generators.retail", description="Retail source-system simulator")
     modes = parser.add_subparsers(dest="mode", required=True)
     backfill = modes.add_parser("backfill", help="history for a date range (no type corruption by default)")
     backfill.add_argument("--start", type=date.fromisoformat, help="default: config.history_start")

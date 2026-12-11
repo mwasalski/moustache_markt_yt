@@ -1,5 +1,6 @@
-# Platform configuration - the only place where we type in names.
-# Read by uc_bootstrap.load_config() (UC bootstrap) and by 00_kickoff.ipynb (volume paths).
+# Domain: retail - Moustache Markt, an electronics retail chain in New England (US).
+# One file per domain in config/domains/. The file name is the domain name the user picks.
+# Read by uc_bootstrap.load_config() (UC bootstrap), 00_kickoff.ipynb and jobs/daily_sources.py.
 #
 # Rules for all names: lower snake_case, i.e. lowercase letters, digits and "_",
 # starting with a letter. A hyphen, space or uppercase letter will stop the script already in dry-run.
@@ -9,6 +10,9 @@
 
 # Prefix of all catalogs: <project>_sources, <project>_dev, <project>_prod.
 project: moustache_markt
+
+# Which package in generators/ produces the source files (see generators/__init__.py).
+generator: retail
 
 # Each environment gets its own catalog with an identical schema structure.
 environments:
