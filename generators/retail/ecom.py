@@ -16,13 +16,13 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from .calendar_us import ONLINE_HOURS, demand_multiplier, is_black_week, local_to_utc, sample_local_time
-from .chaos import corrupt_numbers, lateness, with_duplicates
-from .formats import epoch_millis, iso_utc
+from ..core.chaos import corrupt_numbers, lateness, with_duplicates
+from ..core.formats import epoch_millis, iso_utc
 from . import reference_data as ref
-from .rng import Weighted, make_rng, pick_weighted, poisson
+from ..core.rng import Weighted, make_rng, pick_weighted, poisson
 from .world import (CENT, CITY_PICKER, ZERO, Customer, DayContext, Location, Product, World, sales_tax_rate,
                     zip_code)
-from .writers import OutputFile
+from ..core.writers import OutputFile
 
 LOOKBACK_DAYS = 30  # longest order lifecycle (payment, shipping, 14-day return) plus late delivery
 MAX_DELAY_DAYS = 2

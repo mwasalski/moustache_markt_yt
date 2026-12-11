@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import json
 from dataclasses import dataclass
@@ -20,15 +21,25 @@ class CsvFormat:
 
 
 @dataclass(frozen=True)
+class LinesFormat:
+    """Pre-rendered text lines (fixed-width records, an XML document...) - the domain owns the layout."""
+
+    encoding: str = "utf-8"
+    line_terminator: str = "\n"
+
+
+@dataclass(frozen=True)
 class OutputFile:
     system: str
     table: str
     load_date: date
     filename: str
-    fmt: str  # parquet | json_array | jsonl | csv
+    fmt: str  # parquet | json_array | jsonl | csv | lines
     rows: list
     schema: tuple[tuple[str, str], ...] | None = None  # parquet only: (column, type)
     csv_format: CsvFormat | None = None  # csv only
+    lines_format: LinesFormat | None = None  # lines only: rows are str
+    gzip: bool = False  # compress the rendered bytes; the filename should end with .gz
 
     @property
     def relative_path(self) -> Path:
@@ -59,6 +70,9 @@ def render_text(file: OutputFile) -> bytes:
         writer.writerow(spec.columns)
         writer.writerows(file.rows)
         return buffer.getvalue().encode(spec.encoding)
+    if file.fmt == "lines":
+        spec = file.lines_format or LinesFormat()
+        return "".join(line + spec.line_terminator for line in file.rows).encode(spec.encoding)
     raise ValueError(f"Not a text format: {file.fmt}")
 
 
@@ -68,7 +82,7 @@ def _arrow_type(pa, kind: str):
         return pa.decimal128(precision, scale)
     return {
         "int8": pa.int8(), "int16": pa.int16(), "int32": pa.int32(), "int64": pa.int64(),
-        "string": pa.string(), "bool": pa.bool_(), "date": pa.date32(), "timestamp": pa.timestamp("us", tz="UTC"),
+        "float64": pa.float64(), "string": pa.string(), "bool": pa.bool_(), "date": pa.date32(), "timestamp": pa.timestamp("us", tz="UTC"),
     }[kind]
 
 
@@ -87,6 +101,9 @@ def render_parquet(file: OutputFile) -> bytes:
 def write_file(file: OutputFile, root: Path) -> int:
     """One sequential write per file - Volumes (FUSE) do not support appends or random writes."""
     data = render_parquet(file) if file.fmt == "parquet" else render_text(file)
+    if file.gzip:
+        # mtime=0: the gzip header carries no timestamp, so a re-run produces identical bytes.
+        data = gzip.compress(data, compresslevel=6, mtime=0)  # 6: the zlib default, ~2x faster than 9
     path = Path(root) / file.relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)

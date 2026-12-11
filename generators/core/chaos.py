@@ -5,12 +5,23 @@ from __future__ import annotations
 import random
 from collections.abc import Iterator
 from decimal import Decimal
+from typing import Protocol
 
-from .config import SimulationConfig
 from .formats import us_amount
 from .rng import make_rng
 
 _CORRUPTED_AMOUNTS = ("$ {dot}", "${us}", "USD {dot}", "N/A", "", "{dot} ")
+
+
+class _Chaos(Protocol):
+    late_arrival_rate: float
+
+
+class ChaosSettings(Protocol):
+    """Any domain's SimulationConfig: a seed and a chaos block with late_arrival_rate."""
+
+    seed: int
+    chaos: _Chaos
 
 
 def corrupt_amount(value: Decimal, rng: random.Random) -> str:
@@ -18,7 +29,7 @@ def corrupt_amount(value: Decimal, rng: random.Random) -> str:
     return rng.choice(_CORRUPTED_AMOUNTS).format(dot=f"{value:.2f}", us=us_amount(value))
 
 
-def lateness(config: SimulationConfig, system: str, key: str) -> int:
+def lateness(config: ChaosSettings, system: str, key: str) -> int:
     """0 for on-time delivery, otherwise 1-2 (days or export runs) late."""
     rate = config.chaos.late_arrival_rate
     if rate <= 0:

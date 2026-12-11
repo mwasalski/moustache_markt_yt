@@ -10,8 +10,18 @@ then picks them up and moves them through the medallion layers (bronze → silve
 The source data is intentionally messy: four file formats, encoding traps, CDC feeds, late arrivals,
 duplicates and schema changes. Each episode deals with some of them.
 
-The platform is multi-domain: every industry (retail today, more to come) is a separate fictional company
-with its own source systems, its own generator and its own catalogs. You pick the domains in `00_kickoff`.
+The platform is multi-domain: every industry is a separate fictional company with its own source systems,
+its own generator and its own catalogs. You pick the domains in `00_kickoff`.
+
+| Domain | Company | Source systems | Formats and traps |
+|---|---|---|---|
+| `retail` | Moustache Markt, electronics stores | ERP, CRM, e-commerce, POS | Parquet snapshots, CDC JSON Lines, JSON array dumps, cp1252 pipe CSV |
+| `banking` | Moustache Bank, community bank | core banking, cards, payments, KYC | mainframe fixed-width with header/trailer and overpunch signs, ISO 20022 XML, card auth vs clearing, full + delta extracts |
+| `energy` | Moustache Power, electric utility | MDM, CIS, SCADA, OMS | wide 15-minute interval CSV with 92/100-interval DST days, estimated reads revised later, OPC quality codes, local time without offset |
+| `telco` | Moustache Mobile, mobile operator | mediation, billing, network, roaming | hourly gzipped CDR files, partial records, recycled phone numbers, 3GPP PM XML, decimal-comma TAP files |
+
+Within a domain the systems reconcile with each other: card clearings and wires match core banking postings,
+bills match the meter reads, cell counters match the CDRs.
 
 ## Repository layout
 
@@ -24,11 +34,19 @@ with its own source systems, its own generator and its own catalogs. You pick th
 ├── 99_reset.ipynb            # drop tables / clear landing to record again
 ├── uc_bootstrap.py           # idempotent Unity Catalog bootstrap (catalogs, schemas, volumes)
 ├── config/
-│   └── domains/
-│       └── retail.yml        # one file per domain: catalog / schema / system names + its generator
+│   ├── workspaces.yml        # bundle targets: one per Databricks workspace (host, profile, variables)
+│   └── domains/              # one file per domain: catalog / schema / system names + its generator
+│       ├── retail.yml
+│       ├── banking.yml
+│       ├── energy.yml
+│       └── telco.yml
 ├── generators/               # source-data generators, one package per domain
 │   ├── __init__.py           # registry + the contract every generator follows
-│   └── retail/               # Moustache Markt: ERP, CRM, e-commerce, POS
+│   ├── core/                 # shared: keyed RNG, chaos, writers, US calendar, CLI, day loop
+│   ├── retail/               # Moustache Markt: ERP, CRM, e-commerce, POS
+│   ├── banking/              # Moustache Bank: core banking, cards, payments, KYC (+ COBOL copybooks)
+│   ├── energy/               # Moustache Power: MDM, CIS, SCADA, OMS
+│   └── telco/                # Moustache Mobile: mediation, billing, network, roaming
 ├── jobs/daily_sources.py     # nightly job: yesterday's files for the selected domains
 └── resources/                # Databricks Asset Bundle job definitions
 ```
@@ -96,6 +114,54 @@ Every domain has a generator in `generators/<name>/` with the same command-line 
 (`backfill --start --end` / `daily --date`, plus `--output --systems --scale --seed --schema-version`),
 registered in `generators/__init__.py` and picked by the `generator:` key of the domain config.
 Adding a domain = a new `config/domains/<domain>.yml` + a new generator package + one line in the registry.
+
+### Data volume
+
+At `--scale 1.0`, per day of history: retail ~1.4 MB, banking ~17 MB, energy ~9 MB, telco ~9 MB (gzipped CDRs).
+The full history (2025-01-01 to 2026-09-30) is roughly 1 / 11 / 6 / 6 GB and 5 / 25 / 20 / 25 minutes of generation.
+`--scale 0.2` cuts all of that by five.
+
+## Banking generator
+
+`generators/banking` - Moustache Bank. Layouts of the mainframe files are documented as COBOL copybooks in
+`generators/banking/copybooks/` (regenerate with `python -m generators.banking.write_copybooks`).
+
+| System | Tables | Format | What makes it interesting |
+|---|---|---|---|
+| **core** | `customer`, `account`, `posting` | fixed-width ASCII, business days only | H/D/T records, trailer counts and control totals, zoned decimals with overpunch signs, CYYDDD dates, a FULL snapshot on the first business day of the month and DELTAs (A/C/D) otherwise, no balances (opening balance + postings), weekend activity posted on Monday |
+| **cards** | `authorization`, `clearing` | JSON Lines (UTC days), CSV (business days) | amounts in cents, settled amount differs from authorized (tips, fuel pre-auth, hotels), reversals, force posts without an auth, foreign currencies |
+| **payments** | `credit_transfer`, `payment_return` | ISO 20022 XML (pacs.008, pacs.004) | direction only via the bank's routing number, settlement date only in the group header, returns days later |
+| **kyc** | `screening` | JSON Lines | names with accents (core strips them), hand-typed customer references, local offsets, review decisions as later versions of the same record |
+
+v2: posting amounts become signed (no D/C flag), card messages switch to ISO 8583 MTIs and amount objects,
+pacs.008.001.10 / pacs.004.001.11 with structured addresses, camelCase KYC API.
+
+## Energy generator
+
+`generators/energy` - Moustache Power.
+
+| System | Tables | Format | What makes it interesting |
+|---|---|---|---|
+| **mdm** | `interval_read` | wide CSV, one row per meter per local day | 96 / 92 / 100 intervals (DST), DEL and REC channels for solar, estimated reads replaced by version 2 days later, per-interval quality string, file date = read date + 1 |
+| **cis** | `service_point`, `bill` | Parquet daily full snapshot, JSON Lines | meter swaps and move-ins (build SCD2 from snapshots), 20 bill cycles, tiered / time-of-use / demand charges, solar credits, January rate changes |
+| **scada** | `feeder_telemetry` | long CSV (tag, timestamp, value, quality) | UTC without a zone marker, OPC quality codes, stuck sensors still flagged good, feeder load = sum of its meters |
+| **oms** | `outage_event` | JSON array | local time without offset (ambiguous at fall-back), ACTIVE then RESTORED versions, outages zero the meters and the feeder |
+
+v2: MDM moves to a new head-end (gzipped long JSON Lines, UTC, Wh), tariff codes in CIS, new historian tag names,
+UTC timestamps and numeric cause codes in OMS.
+
+## Telco generator
+
+`generators/telco` - Moustache Mobile.
+
+| System | Tables | Format | What makes it interesting |
+|---|---|---|---|
+| **mediation** | `cdr` | 24 gzipped pipe CSV files a day | records written at the END of a call, long data sessions split into hourly partials, late files, whole files re-delivered as `_02`, other-party numbers in every format |
+| **billing** | `subscriber`, `invoice` | Parquet daily full snapshot, flattened CSV | phone numbers recycled to new subscribers after 90 days, four bill cycles, prorating, overage, roaming day passes, taxes |
+| **network** | `cell_pm` | 3GPP TS 32.435 measCollec XML, one file per hour | counter values referenced by position, missing periods, suspect flags; traffic reconciles with the CDRs |
+| **roaming** | `tap_record` | TAP-style CSV per partner and day, 1-5 days late | semicolons and decimal commas, DD.MM.YYYY local time with a separate UTC offset, charges in SDR; no domestic CDRs while abroad |
+
+v2: JSON Lines CDRs with E.164 numbers, 15-minute PM files (96 a day), renamed plan codes, comma CSV in roaming.
 
 ## Retail generator
 

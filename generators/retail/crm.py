@@ -9,11 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from .chaos import lateness, with_duplicates
-from .formats import format_phone, iso_utc
-from .rng import make_rng
+from ..core.chaos import lateness, with_duplicates
+from ..core.formats import format_phone, iso_utc
+from ..core.rng import make_rng
 from .world import World, at_utc, initial_state, state_after, state_before
-from .writers import OutputFile
+from ..core.writers import OutputFile
 
 MAX_DELAY_DAYS = 2
 OPS = {

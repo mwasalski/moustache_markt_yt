@@ -27,13 +27,15 @@ config/domains/<domena>.yml   jeden plik na branżę: project, generator, enviro
 schemas/*.sql           snapshoty DDL tabel bronze (SHOW CREATE TABLE), wersjonowane w Git
 stuff_for_later/metadata_driven_yaml.md   plan: config/sources.yml + jedna funkcja read_source()
 generators/__init__.py  rejestr generatorów i wspólny kontrakt CLI
+generators/core/        wspólne: RNG z kluczami, chaos, writery, kalendarz US, CLI, pętla dni, cache
 generators/retail/      generator retail (dawniej retail-simulator/simulator)
+generators/banking/     Moustache Bank (+ copybooki COBOL), generators/energy/ Moustache Power, generators/telco/ Moustache Mobile
 jobs/daily_sources.py   nocny job: wczorajsze pliki dla wybranych branż (resources/daily_sources.job.yml)
 moustache-markt-yt/     pusty szkielet pakietu uv (na razie nieużywany)
 ```
 
 ## Wiele branż
-Użytkownik wybiera branże w widgecie `domains` w `00_kickoff`. Każda branża to osobna fikcyjna firma: własny plik `config/domains/<domena>.yml`, własny generator w `generators/<nazwa>/` i własne katalogi `<project>_sources`, `<project>_dev`, `<project>_prod`. Na razie jest tylko `retail`, kolejna planowana to bank. Notebooki 01–03 i 99 mają widget `catalog_prefix`.
+Użytkownik wybiera branże w widgecie `domains` w `00_kickoff`. Każda branża to osobna fikcyjna firma: własny plik `config/domains/<domena>.yml`, własny generator w `generators/<nazwa>/` i własne katalogi `<project>_sources`, `<project>_dev`, `<project>_prod`. Branże: `retail` (Moustache Markt), `banking` (Moustache Bank), `energy` (Moustache Power) i `telco` (Moustache Mobile). Wspólne elementy generatorów (RNG z kluczami, chaos, writery, kalendarz US, CLI, pętla dni, cache LRU) są w `generators/core/`. Szczegóły formatów i pułapek każdej branży: README. Notebooki 01–03 i 99 mają widget `catalog_prefix`.
 
 ## Układ Unity Catalog (retail: `config/domains/retail.yml`, `project: moustache_markt`)
 ```

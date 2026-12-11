@@ -13,7 +13,7 @@ from .ecom import LOOKBACK_DAYS, OrderCache, ecom_files
 from .erp import erp_files
 from .pos import pos_files
 from .world import World
-from .writers import OutputFile, write_file
+from ..core.writers import OutputFile, write_file
 
 
 def generate_day(world: World, day: date, version: str, systems: Iterable[str], cache: OrderCache) -> list[OutputFile]:

@@ -8,6 +8,8 @@ and the nightly job can drive any of them without knowing which industry they si
     config.SYSTEMS       the source systems it can deliver; each one becomes <output>/<system>/<table>/load_date=.../
 
 A domain config (config/domains/<domain>.yml) picks its generator with the `generator:` key.
+Shared building blocks (keyed RNG, chaos, writers, US calendar, CLI, day loop) live in generators/core/.
+Every domain's history starts on 2025-01-01 and its world ends on 2027-12-31.
 """
 
 from __future__ import annotations
@@ -20,6 +22,9 @@ from types import ModuleType
 # Registered generators: name used in `generator:` -> package. A new domain = a new line here.
 GENERATORS = {
     "retail": "generators.retail",
+    "banking": "generators.banking",
+    "energy": "generators.energy",
+    "telco": "generators.telco",
 }
 
 
