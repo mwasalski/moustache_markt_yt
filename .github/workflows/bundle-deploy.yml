@@ -49,7 +49,7 @@ jobs:
       - uses: databricks/setup-cli@v1.25.0
 
       - name: Validate the bundle
-        run: databricks bundle validate -t ytdev
+        run: databricks bundle validate -t mwasalski_prod_mode
 
       - name: Deploy the bundle
-        run: databricks bundle deploy -t ytdev
+        run: databricks bundle deploy -t mwasalski_prod_mode
