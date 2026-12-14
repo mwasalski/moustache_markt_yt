@@ -20,7 +20,18 @@ targets:
       host: https://dbc-e95039e4-032a.cloud.databricks.com
       profile: dev_
     variables:
-      domains: retail
+      scale: "1.0"
+
+  mwasalski_prod_mode:
+    mode: production
+    workspace:
+      host: https://dbc-e95039e4-032a.cloud.databricks.com
+      profile: dev_
+      root_path: /Workspace/Users/m.wasalski@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    permissions:
+      - user_name: m.wasalski@gmail.com
+        level: CAN_MANAGE
+    variables:
       scale: "1.0"
 
   # Recording workspace (moustache.data.yt.dev@gmail.com): what viewers see, schedules really run.
@@ -35,5 +46,4 @@ targets:
       - user_name: moustache.data.yt.dev@gmail.com
         level: CAN_MANAGE
     variables:
-      domains: retail
       scale: "1.0"

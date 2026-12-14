@@ -1,0 +1,44 @@
+# Nightly export of the simulated banking source systems into landing.
+# Imitates upstream systems that drop yesterday's files every night.
+resources:
+  jobs:
+    daily_banking:
+      name: moustache_markt_daily_banking
+
+      # 07:00 New York time: after the retail export, so the two jobs do not compete for the same hour.
+      # Quartz cron: sec min hour day-of-month month day-of-week.
+      schedule:
+        quartz_cron_expression: "0 0 7 * * ?"
+        timezone_id: America/New_York
+
+      # Two overlapping runs would write the same files at the same time.
+      max_concurrent_runs: 1
+
+      # One job per domain: the domain is fixed here (a file name in config/domains/).
+      # Can still be overridden per run: "Run now with different parameters" -> domains = ...
+      parameters:
+        - name: domains
+          default: banking
+
+      tasks:
+        - task_key: generate
+          spark_python_task:
+            python_file: ../jobs/daily_sources.py
+            parameters:
+              - --repo
+              - ${workspace.file_path}
+              - --domains
+              - "{{job.parameters.domains}}"
+              - --run-date
+              - "{{job.trigger.time.iso_date}}"
+              - --scale
+              - ${var.scale}
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 300000
+
+      # Serverless: no cluster definition. PyYAML (needed by uc_bootstrap) and pyarrow are in the base environment.
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"

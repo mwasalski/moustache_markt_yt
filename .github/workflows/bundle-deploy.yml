@@ -1,0 +1,55 @@
+# Deploys the Databricks bundle (databricks.yml + resources/) to the recording workspace (target ytdev).
+#
+#   ruff.yml ("first_action") green on main ─> this workflow ─> bundle validate ─> bundle deploy
+#
+# workflow_run: starts when another workflow finishes - whatever its result, so the job checks it itself.
+# Note: GitHub reads this file only from the default branch (main); changes to it on a branch
+# take effect after the merge.
+#
+# Credentials come from the GitHub environment "prod" (Settings -> Environments), same as deploy.yml:
+#   secret   DATABRICKS_TOKEN  - preferably a service principal token, not a personal one
+#   variable DATABRICKS_HOST   - https://dbc-af2fcbef-7d92.cloud.databricks.com
+
+name: Bundle deploy
+
+on:
+  workflow_run:
+    workflows: ["ruff"] # the `name:` of ruff.yml, not the file name
+    types: [completed]
+  workflow_dispatch: # "Run workflow" button in the Actions tab - deploys the latest main
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Only after a green lint of a push to main - a lint of a pull request must not deploy anything.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    # Unlocks the environment's secrets and applies its protection rules (e.g. a required reviewer).
+    environment: prod
+    # Never two deployments at once; queue instead of cancelling.
+    concurrency:
+      group: bundle-deploy-ytdev
+      cancel-in-progress: false
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      # Exactly the commit that passed lint, not whatever is on main by now.
+      # workflow_dispatch has no workflow_run, so it falls back to the current commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: databricks/setup-cli@v1.25.0
+
+      - name: Validate the bundle
+        run: databricks bundle validate -t ytdev
+
+      - name: Deploy the bundle
+        run: databricks bundle deploy -t ytdev

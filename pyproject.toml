@@ -2,6 +2,9 @@
 name = "moustache-markt-yt"
 version = "0.0.0"
 requires-python = "==3.12.*"
+dependencies = [
+    "pyyaml>=6.0.4",
+]
 
 [dependency-groups]
 dev = ["databricks-connect~=18.2.0", "ipykernel>=6.29.5"]

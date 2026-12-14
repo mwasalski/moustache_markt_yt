@@ -15,9 +15,6 @@ include:
 # Declarations only; the values are set per workspace in config/workspaces.yml.
 # Override for a single deploy: databricks bundle deploy -t mwasalski --var="scale=0.2"
 variables:
-  domains:
-    description: Domains that get nightly source files - names of files in config/domains/, comma-separated
-    default: retail
   scale:
     description: Data volume of the nightly files; must match SCALE of the backfill in 00_kickoff
     default: "1.0"

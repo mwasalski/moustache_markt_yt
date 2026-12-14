@@ -14,9 +14,13 @@ the generators are deterministic, the same day in daily mode always produces ide
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from datetime import date, timedelta
+
+# Same pattern as uc_bootstrap.py: the module logger prints nothing until main() calls basicConfig().
+logger = logging.getLogger(__name__)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -89,13 +93,17 @@ def delivered_days(landing: str) -> list[date]:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
+    # force=True: Databricks often attaches its own handlers first, and basicConfig would be silently ignored.
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", force=True
+    )
     # The repo root is enough: uc_bootstrap.py and the generators/ package both live there.
     if args.repo not in sys.path:
         sys.path.insert(0, args.repo)
 
     # Imported after sys.path is set - both live in the repo, not in an installed package.
-    from uc_bootstrap import domain_config_path, load_config
     from generators import check_domain, generator_cli
+    from uc_bootstrap import domain_config_path, load_config
 
     yesterday = args.run_date - timedelta(days=1)
     domains = [name.strip() for name in args.domains.split(",") if name.strip()]
@@ -108,16 +116,21 @@ def main(argv: list[str] | None = None) -> None:
     for domain, config in configs.items():
         existing = delivered_days(config.landing_path)
         days = days_to_generate(existing, yesterday, args.max_catchup_days)
-        print(
-            f"[{domain}] run date {args.run_date}, last delivered day {max(existing)}, "
-            f"to generate: {[str(d) for d in days]}"
+        logger.info(
+            "[%s] run date %s, last delivered day %s, to generate: %s",
+            domain,
+            args.run_date,
+            max(existing),
+            [str(d) for d in days],
         )
         if args.dry_run:
+            logger.info("[%s] dry run - nothing written", domain)
             continue
         generate = generator_cli(config.generator)
         # One call per day, exactly what the source systems would send that night.
         # `daily` mode switches on the daily chaos (numbers sent as text, type drift).
         for day in days:
+            logger.info("[%s] generating load_date=%s", domain, day)
             generate(
                 [
                     "daily",
@@ -133,6 +146,9 @@ def main(argv: list[str] | None = None) -> None:
                     args.schema_version,
                 ]
             )
+        logger.info(
+            "[%s] done: %d day(s) written to %s", domain, len(days), config.landing_path
+        )
 
 
 if __name__ == "__main__":

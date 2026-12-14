@@ -1,4 +1,4 @@
-name: first_action
+name: ruff
 
 # Controls when the workflow will run
 on:
