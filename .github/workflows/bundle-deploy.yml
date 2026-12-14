@@ -34,7 +34,7 @@ jobs:
     environment: prod
     # Never two deployments at once; queue instead of cancelling.
     concurrency:
-      group: bundle-deploy-ytdev
+      group: bundle-deploy-mwasalski_prod_mode
       cancel-in-progress: false
     env:
       DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}

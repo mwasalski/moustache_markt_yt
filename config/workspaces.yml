@@ -1,10 +1,14 @@
-# Workspaces = bundle targets. The only place with hosts, CLI profiles and per-workspace settings.
+# Workspaces = bundle targets. The only place with hosts and per-workspace settings.
 # Included by databricks.yml, so `databricks bundle deploy -t <name>` picks one of the targets below.
 #
-#   databricks bundle deploy -t mwasalski     # private sandbox workspace (m.wasalski@gmail.com)
-#   databricks bundle deploy -t ytdev         # workspace used for the YouTube recordings
+#   databricks bundle deploy -t mwasalski                          # private sandbox workspace (m.wasalski@gmail.com)
+#   databricks bundle deploy -t ytdev -p moustache-data-dev-yt     # workspace used for the YouTube recordings
 #
-# host and profile must be written out literally: the CLI needs them to log in BEFORE it resolves
+# No `profile:` here on purpose: GitHub Actions has no ~/.databrickscfg and logs in with the
+# DATABRICKS_HOST / DATABRICKS_TOKEN environment variables (bundle-deploy.yml). Locally the CLI picks
+# the profile whose host matches; if several profiles share a host, choose one with -p <profile>.
+#
+# host must be written out literally: the CLI needs it to log in BEFORE it resolves
 # ${var...}, so `host: ${var.host}` fails. Everything else goes into `variables:` (declared in databricks.yml).
 #
 # Catalog / schema names are NOT here: they come from config/domains/<domain>.yml, read by the Python code.
@@ -18,7 +22,6 @@ targets:
     default: true
     workspace:
       host: https://dbc-e95039e4-032a.cloud.databricks.com
-      profile: dev_
     variables:
       scale: "1.0"
 
@@ -26,7 +29,6 @@ targets:
     mode: production
     workspace:
       host: https://dbc-e95039e4-032a.cloud.databricks.com
-      profile: dev_
       root_path: /Workspace/Users/m.wasalski@gmail.com/.bundle/${bundle.name}/${bundle.target}
     permissions:
       - user_name: m.wasalski@gmail.com
@@ -40,7 +42,6 @@ targets:
     mode: production
     workspace:
       host: https://dbc-af2fcbef-7d92.cloud.databricks.com
-      profile: moustache-data-dev-yt
       root_path: /Workspace/Users/moustache.data.yt.dev@gmail.com/.bundle/${bundle.name}/${bundle.target}
     permissions:
       - user_name: moustache.data.yt.dev@gmail.com
