@@ -10,7 +10,7 @@ Usage:
 Configuration (project name, generator, environments, systems, layers): config/domains/<domain>.yml.
 """
 # Module docstring (above) - the first value in the file, ends up in `uc_bootstrap.__doc__`
-# and shows up in `help(uc_bootstrap)`. Usage details: README_uc_bootstrap.md.
+# and shows up in `help(uc_bootstrap)`. Usage details: README.md, section "Unity Catalog bootstrap".
 
 # Type annotations are treated as strings and are not evaluated at runtime.
 # Thanks to that, syntax like `str | None` or `tuple[str, ...]` also works on older
@@ -45,6 +45,10 @@ from typing import Any
 # PyYAML - a YAML file parser. External package (pip install pyyaml), preinstalled on Databricks Runtime.
 import yaml
 
+# Version of the installable wheel (uc-bootstrap/pyproject.toml reads it from here).
+# Release: bump it, then push the matching tag uc-v<version> (see docs/ci-cd.md).
+__version__ = "0.1.0"
+
 # Logger named after the module ("uc_bootstrap", or "__main__" when run as a script).
 # On its own it prints nothing - only logging.basicConfig() in main() attaches a handler.
 logger = logging.getLogger(__name__)
@@ -53,7 +57,12 @@ logger = logging.getLogger(__name__)
 # (__file__), not the working directory. The working directory differs in a terminal, a notebook and a job -
 # __file__ is always the same. resolve() makes the path absolute, .parent is the folder containing
 # uc_bootstrap.py, "/" joins paths.
-DOMAINS_DIR = Path(__file__).resolve().parent / "config" / "domains"
+# Two layouts: in the repo the configs sit in config/domains/ next to this file; in the installed wheel
+# (uc-bootstrap/pyproject.toml) they are packaged as uc_bootstrap/domains/.
+_HERE = Path(__file__).resolve().parent
+DOMAINS_DIR = (
+    _HERE / "domains" if (_HERE / "domains").is_dir() else _HERE / "config" / "domains"
+)
 # The domain used when none is given - the one the series started with.
 DEFAULT_DOMAIN = "retail"
 

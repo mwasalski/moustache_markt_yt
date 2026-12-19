@@ -1,0 +1,27 @@
+# Domain: telco - Moustache Mobile - a mobile operator in New England (US): CDRs, billing, network counters, roaming.
+# One file per domain in config/domains/. The file name is the domain name the user picks.
+# Read by uc_bootstrap.load_config() (UC bootstrap), 00_kickoff.ipynb and jobs/daily_sources.py.
+# Same naming rules as retail.yml: lower snake_case everywhere.
+
+# Prefix of all catalogs: <project>_sources, <project>_dev, <project>_prod.
+project: moustache_mobile
+
+# Which package in generators/ produces the source files (see generators/__init__.py).
+generator: telco
+
+# Each environment gets its own catalog with an identical schema structure.
+environments:
+  - dev
+  - prod
+
+# Source systems: a volume in <project>_sources.landing + a bronze_<system> schema in every env.
+source_systems:
+  - mediation
+  - billing
+  - network
+  - roaming
+
+# Medallion layers shared by all systems - one schema each in every env.
+curated_layers:
+  - silver
+  - gold

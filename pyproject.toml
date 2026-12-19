@@ -7,7 +7,17 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["databricks-connect~=18.2.0", "ipykernel>=6.29.5"]
+dev = [
+    "databricks-connect~=18.2.0",
+    "ipykernel>=6.29.5",
+    "pyarrow>=21.0.0",
+    "pytest>=8.3.5",
+]
+
+[tool.pytest.ini_options]
+# The repo root on sys.path, so tests can `import uc_bootstrap` and `import generators`.
+pythonpath = ["."]
+testpaths = ["tests"]
 
 [tool.databricks.environment]
 environment_version = "5"
